@@ -1,0 +1,18 @@
+{
+  "latitude": 41.85271,
+  "longitude": -87.65361,
+  "generationtime_ms": 0.11038780212402344,
+  "utc_offset_seconds": 0,
+  "timezone": "GMT",
+  "timezone_abbreviation": "GMT",
+  "elevation": 179.0,
+  "hourly_units": {"time": "unixtime", "wind_speed_10m": "mp/h", "wind_gusts_10m": "mp/h", "rain": "inch", "showers": "inch", "snowfall": "inch"},
+  "hourly": {
+    "time": [1796824800, 1796828400, 1796832000],
+    "wind_speed_10m": [6.4, 7.8, 8.8],
+    "wind_gusts_10m": [14.5, 15.9, 17.9],
+    "rain": [0.0, 0.0, 0.0],
+    "showers": [0.0, 0.0, 0.0],
+    "snowfall": [0.0, 0.0, 0.0]
+  }
+}

@@ -1,0 +1,57 @@
+{
+  "formatVersion": "0.0.12",
+  "routes": [
+    {
+      "summary": {"lengthInMeters": 84000, "travelTimeInSeconds": 3000, "trafficDelayInSeconds": 0, "departureTime": "2026-12-09T14:00:00+00:00", "arrivalTime": "2026-12-09T14:50:00+00:00"},
+      "legs": [
+        {
+          "summary": {"lengthInMeters": 84000, "travelTimeInSeconds": 3000},
+          "points": [
+            {"latitude": 41.0, "longitude": -88.0},
+            {"latitude": 41.0, "longitude": -87.5},
+            {"latitude": 41.0, "longitude": -87.0}
+          ]
+        }
+      ],
+      "sections": [{"startPointIndex": 0, "endPointIndex": 2, "sectionType": "TRAVEL_MODE", "travelMode": "truck"}],
+      "guidance": {
+        "instructions": [
+          {"routeOffsetInMeters": 0, "travelTimeInSeconds": 0, "point": {"latitude": 41.0, "longitude": -88.0}, "instructionType": "LOCATION_DEPARTURE", "maneuver": "DEPART", "roadNumbers": ["I-80 E", "US-6 E"]},
+          {"routeOffsetInMeters": 42000, "travelTimeInSeconds": 1800, "point": {"latitude": 41.0, "longitude": -87.5}, "instructionType": "TURN", "maneuver": "STRAIGHT", "roadNumbers": ["I-80 E"]},
+          {"routeOffsetInMeters": 84000, "travelTimeInSeconds": 3000, "point": {"latitude": 41.0, "longitude": -87.0}, "instructionType": "LOCATION_ARRIVAL", "maneuver": "ARRIVE"}
+        ],
+        "instructionGroups": []
+      }
+    },
+    {
+      "summary": {"lengthInMeters": 107200, "travelTimeInSeconds": 3300, "trafficDelayInSeconds": 0, "departureTime": "2026-12-09T14:00:00+00:00", "arrivalTime": "2026-12-09T14:55:00+00:00"},
+      "legs": [
+        {
+          "summary": {"lengthInMeters": 107200, "travelTimeInSeconds": 3300},
+          "points": [
+            {"latitude": 41.0, "longitude": -88.0},
+            {"latitude": 41.3, "longitude": -87.5},
+            {"latitude": 41.0, "longitude": -87.0}
+          ]
+        }
+      ],
+      "sections": [{"startPointIndex": 0, "endPointIndex": 2, "sectionType": "TRAVEL_MODE", "travelMode": "truck"}],
+      "guidance": {"instructions": [], "instructionGroups": []}
+    },
+    {
+      "summary": {"lengthInMeters": 107200, "travelTimeInSeconds": 3360, "trafficDelayInSeconds": 0, "departureTime": "2026-12-09T14:00:00+00:00", "arrivalTime": "2026-12-09T14:56:00+00:00"},
+      "legs": [
+        {
+          "summary": {"lengthInMeters": 107200, "travelTimeInSeconds": 3360},
+          "points": [
+            {"latitude": 41.0, "longitude": -88.0},
+            {"latitude": 40.7, "longitude": -87.5},
+            {"latitude": 41.0, "longitude": -87.0}
+          ]
+        }
+      ],
+      "sections": [{"startPointIndex": 0, "endPointIndex": 2, "sectionType": "TRAVEL_MODE", "travelMode": "truck"}],
+      "guidance": {"instructions": [], "instructionGroups": []}
+    }
+  ]
+}
