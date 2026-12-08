@@ -32,7 +32,12 @@ def test_summarize_a_clear_route():
         (
             summary(low=100, severe=50),
             summary(low=100, no_travel=10),
-            "Fewest no-travel miles (0 vs 10)",
+            "Avoids no-travel conditions (none vs some)",
+        ),
+        (
+            summary(low=100, no_travel=4),
+            summary(low=100, no_travel=10),
+            "Fewest no-travel miles (4 vs 10)",
         ),
         (summary(low=100, high=90), summary(low=100, severe=42), "Fewest severe miles (0 vs 42)"),
         (
@@ -61,6 +66,18 @@ def test_criteria_order_beats_later_advantages():
     severe_but_fast = summary(low=10, severe=1, hours=1)
     high_but_slow = summary(low=10, high=500, hours=40)
     assert rank([severe_but_fast, high_but_slow]) == [1, 0]
+
+
+def test_any_no_travel_miles_lose_even_under_half_a_mile():
+    # The destination checkpoint can stand for a sliver of road, here 0.3 miles.
+    fast_but_blocked = summary(low=500.3, no_travel=0.3, hours=1)
+    slow_but_clear = summary(low=500.6, hours=2)
+
+    assert fast_but_blocked.not_advised
+    assert rank([fast_but_blocked, slow_but_clear]) == [1, 0]
+    assert recommendation_reason(slow_but_clear, fast_but_blocked) == (
+        "Avoids no-travel conditions (none vs some)"
+    )
 
 
 def test_sub_mile_differences_do_not_decide():
