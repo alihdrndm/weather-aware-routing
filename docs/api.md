@@ -73,6 +73,7 @@ Response `200`:
 - `via` lists up to three road numbers the route drives longest on, longest first, with Interstates and US routes preferred and roads under 5% of the distance left out. It is empty when the routing service names no roads.
 - `level` values: 0 Low, 1 Moderate, 2 High, 3 Severe, 4 No Travel. `miles_by_level` is indexed the same way.
 - The first checkpoint is at the origin (mile 0) and the last is at the destination.
+- A checkpoint's weather comes from the corridor grid cell that contains it, read at the checkpoint's ETA. Its `lat`/`lon` stay the sampled point on the route.
 - `routes` are sorted by `rank` (1 = recommended).
 - `corridor.cells` holds cell centers `[lon, lat]`. `corridor.levels` is flat with length `cells.length * hours`, and the level of cell `i` at hour `h` (from departure) is `levels[i * hours + h]`.
 

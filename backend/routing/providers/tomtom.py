@@ -1,4 +1,3 @@
-import logging
 import re
 from collections import defaultdict
 from dataclasses import dataclass
@@ -8,19 +7,10 @@ from itertools import pairwise
 import httpx
 from django.conf import settings
 
-from ..geo import LatLon, offset_midpoint, overlap_fraction
+from ..geo import LatLon
 from . import ProviderError
 
-logger = logging.getLogger(__name__)
-
 URL = "https://api.tomtom.com/routing/1/calculateRoute/{locations}/json"
-KG_PER_LB = 0.45359237
-# TomTom checks road weight limits against the whole vehicle, not the cargo. A sleeper
-# tractor plus a 53 ft van weighs about 33,000-35,000 lb empty; we take the heavy end.
-EMPTY_TRUCK_LB = 35_000
-WANTED_ROUTES = 3
-DETOUR_OFFSET = 0.12
-MAX_OVERLAP = 0.7
 # Most US states cap trucks at 65-70 mph; without a cap TomTom plans at car speeds.
 TRUCK_MAX_SPEED_KMH = 105
 MAX_VIA = 3
@@ -39,30 +29,10 @@ class Route:
     via: list[str]
 
 
-def fetch_routes(
-    origin: LatLon, destination: LatLon, departure: datetime, load_lb: int
+def calculate(
+    locations: list[LatLon], departure: datetime, gross_kg: int, alternatives: int
 ) -> list[Route]:
-    """Up to three distinct truck routes, fastest first as TomTom orders them."""
-    routes = _calculate([origin, destination], departure, load_lb, alternatives=WANTED_ROUTES - 1)
-    # TomTom often returns fewer alternatives on short trips, so push a route
-    # through a point to each side of the straight line and keep it if it differs.
-    for side in (1, -1):
-        if len(routes) >= WANTED_ROUTES:
-            break
-        via = offset_midpoint(origin, destination, side * DETOUR_OFFSET)
-        try:
-            (detour,) = _calculate([origin, via, destination], departure, load_lb, alternatives=0)
-        except ProviderError as error:
-            logger.info("Detour through %s failed: %s", via, error)
-            continue
-        if all(overlap_fraction(detour.points, r.points) <= MAX_OVERLAP for r in routes):
-            routes.append(detour)
-    return routes
-
-
-def _calculate(
-    locations: list[LatLon], departure: datetime, load_lb: int, alternatives: int
-) -> list[Route]:
+    """Truck routes through `locations`, fastest first; never empty."""
     if not settings.TOMTOM_API_KEY:
         raise ProviderError("Routing is not configured on the server.")
     # TomTom rejects a departure in the past, and the API accepts plans that left
@@ -73,7 +43,7 @@ def _calculate(
         "key": settings.TOMTOM_API_KEY,
         "travelMode": "truck",
         "vehicleCommercial": "true",
-        "vehicleWeight": round((EMPTY_TRUCK_LB + load_lb) * KG_PER_LB),
+        "vehicleWeight": gross_kg,
         "vehicleMaxSpeed": TRUCK_MAX_SPEED_KMH,
         "routeType": "fastest",
         "traffic": "false",
@@ -89,7 +59,13 @@ def _calculate(
         raise ProviderError("The routing service did not respond.") from error
     if response.status_code != 200:
         raise ProviderError(f"The routing service failed: {_error_message(response)}")
-    return [_parse_route(route) for route in response.json()["routes"]]
+    try:
+        routes = [_parse_route(route) for route in response.json()["routes"]]
+    except (KeyError, TypeError, ValueError) as error:
+        raise ProviderError("The routing service sent a reply we could not read.") from error
+    if not routes:
+        raise ProviderError("The routing service found no truck route.")
+    return routes
 
 
 def _parse_route(data: dict) -> Route:
@@ -125,7 +101,7 @@ def main_roads(instructions: list[dict], distance_m: float) -> list[str]:
 def _error_message(response: httpx.Response) -> str:
     try:
         body = response.json()
-    except ValueError:
+        detail = body.get("detailedError") or body.get("error") or {}
+        return detail.get("message") or detail.get("description") or f"HTTP {response.status_code}"
+    except (AttributeError, ValueError):
         return f"HTTP {response.status_code}"
-    detail = body.get("detailedError") or body.get("error") or {}
-    return detail.get("message") or detail.get("description") or f"HTTP {response.status_code}"

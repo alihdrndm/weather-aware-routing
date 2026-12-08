@@ -1,6 +1,6 @@
 import copy
 import json
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 
 import httpx
@@ -9,6 +9,7 @@ import respx
 from django.core.cache import cache
 from rest_framework.test import APIClient
 
+from routing.corridor import cell_of
 from routing.geo import cumulative_mi
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -21,8 +22,8 @@ def fixture(name):
 
 
 def windy_middle(lat, lon):
-    """47 mph on the straight route's middle stretch, calm everywhere else."""
-    return 47.0 if abs(lat - 41.0) < 0.15 and -87.7 < lon < -87.3 else None
+    """47 mph in the cells of the straight route's middle stretch, calm everywhere else."""
+    return 47.0 if lat == 41.125 and -87.7 < lon < -87.3 else None
 
 
 def openmeteo_reply(request, wind_at=windy_middle):
@@ -95,16 +96,20 @@ def test_plan_ranks_routes_by_weather_risk(payload, departure):
     assert response.status_code == 200, response.json()
     body = response.json()
     routes = {route["id"]: route for route in body["routes"]}
-    assert [route["id"] for route in body["routes"]] == ["r2", "r3", "r1"]
+    # The north route crosses the same windy cells as the straight one, the south
+    # route stays clear. The two blocked routes have equal No Travel miles, so the
+    # north one wins on average risk over its longer, mostly calm distance.
+    assert [route["id"] for route in body["routes"]] == ["r3", "r2", "r1"]
     assert [route["rank"] for route in body["routes"]] == [1, 2, 3]
-    assert body["recommended_id"] == "r2"
-    assert body["recommendation_reason"] == "Shortest travel time (0h 55m vs 0h 56m)"
+    assert body["recommended_id"] == "r3"
+    assert body["recommendation_reason"] == "Avoids no-travel conditions (none vs some)"
 
     straight = routes["r1"]
     assert straight["not_advised"] is True
     assert straight["miles_by_level"][4] > 0
     assert "Wind 47 mph with 36,000 lb load" in {c["reason"] for c in straight["checkpoints"]}
-    assert routes["r2"]["not_advised"] is False
+    assert routes["r2"]["not_advised"] is True
+    assert routes["r3"]["not_advised"] is False
     assert straight["via"] == ["I-80", "US-6"]
     assert routes["r2"]["via"] == []
 
@@ -154,6 +159,42 @@ def test_corridor_has_a_level_per_cell_and_hour(payload):
     assert set(corridor["levels"]) == {0, 4}
 
 
+def changing_wind(request):
+    """Wind that differs by cell and by hour, from 10 to 58 mph."""
+    items = openmeteo_reply(request).json()
+    for item in items:
+        hourly = item["hourly"]
+        shift = round(item["latitude"] * 8 + item["longitude"] * 8)
+        hourly["wind_speed_10m"] = [10 + 12 * ((k + shift) % 5) for k in range(len(hourly["time"]))]
+    return httpx.Response(200, json=items)
+
+
+@respx.mock
+def test_checkpoints_read_the_corridor_cell_that_contains_them(payload, departure):
+    respx.get(url__startswith=TOMTOM_URL).respond(json=fixture("tomtom_routes.json"))
+    weather = respx.get(OPENMETEO_URL).mock(side_effect=changing_wind)
+
+    body = post(payload).json()
+    corridor = body["corridor"]
+    hours, cell_deg = corridor["hours"], corridor["cell_deg"]
+    cell_index = {(lat, lon): i for i, (lon, lat) in enumerate(corridor["cells"])}
+
+    on_the_hour = 0
+    for route in body["routes"]:
+        for checkpoint in route["checkpoints"]:
+            cell = cell_of((checkpoint["lat"], checkpoint["lon"]), cell_deg)
+            assert cell in cell_index
+            offset = (datetime.fromisoformat(checkpoint["eta"]) - departure).total_seconds()
+            if offset % 3600 == 0:
+                on_the_hour += 1
+                level = corridor["levels"][cell_index[cell] * hours + int(offset // 3600)]
+                assert checkpoint["level"] == level
+    assert on_the_hour >= len(body["routes"])
+    # The grid is the only thing asked for.
+    asked = len(weather.calls.last.request.url.params["latitude"].split(","))
+    assert asked == len(corridor["cells"])
+
+
 @respx.mock
 def test_repeat_plans_come_from_the_cache(payload):
     tomtom = respx.get(url__startswith=TOMTOM_URL).respond(json=fixture("tomtom_routes.json"))
@@ -165,6 +206,19 @@ def test_repeat_plans_come_from_the_cache(payload):
     assert first == second
     assert tomtom.call_count == 1
     assert weather.call_count == 1
+
+
+@respx.mock
+def test_the_same_departure_in_another_timezone_is_the_same_plan(payload, departure):
+    tomtom = respx.get(url__startswith=TOMTOM_URL).respond(json=fixture("tomtom_routes.json"))
+    respx.get(OPENMETEO_URL).mock(side_effect=openmeteo_reply)
+    chicago = timezone(timedelta(hours=-6))
+
+    first = post(payload).json()
+    second = post(payload | {"departure_at": departure.astimezone(chicago).isoformat()}).json()
+
+    assert first == second
+    assert tomtom.call_count == 1
 
 
 @respx.mock
@@ -213,6 +267,67 @@ def test_weather_failure_is_a_502(payload):
 
     assert response.status_code == 502
     assert "Minutely API request limit exceeded" in response.json()["detail"]
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        httpx.Response(200, json={"routes": []}),
+        httpx.Response(200, text="<html>busy</html>"),
+        httpx.Response(200, json={"routes": [{"summary": {}}]}),
+    ],
+)
+@respx.mock
+def test_malformed_routing_reply_is_a_502(payload, reply):
+    respx.get(url__startswith=TOMTOM_URL).mock(return_value=reply)
+
+    response = post(payload)
+
+    assert response.status_code == 502
+    assert response.json()["detail"]
+
+
+@respx.mock
+def test_an_empty_detour_is_skipped(payload):
+    straight = fixture("tomtom_routes.json")["routes"][0]
+
+    def tomtom_reply(request):
+        routes = [straight] if request.url.path.count(":") == 1 else []
+        return httpx.Response(200, json={"routes": routes})
+
+    respx.get(url__startswith=TOMTOM_URL).mock(side_effect=tomtom_reply)
+    respx.get(OPENMETEO_URL).mock(side_effect=openmeteo_reply)
+
+    response = post(payload)
+
+    assert response.status_code == 200
+    assert [route["id"] for route in response.json()["routes"]] == ["r1"]
+
+
+def without_hourly(request):
+    count = len(request.url.params["latitude"].split(","))
+    return httpx.Response(200, json=[{"latitude": 41.0}] * count)
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        lambda request: httpx.Response(200, text="<html>busy</html>"),
+        without_hourly,
+        lambda request: httpx.Response(
+            500, text="{oops", headers={"content-type": "application/json"}
+        ),
+    ],
+)
+@respx.mock
+def test_malformed_weather_reply_is_a_502(payload, reply):
+    respx.get(url__startswith=TOMTOM_URL).respond(json=fixture("tomtom_routes.json"))
+    respx.get(OPENMETEO_URL).mock(side_effect=reply)
+
+    response = post(payload)
+
+    assert response.status_code == 502
+    assert response.json()["detail"]
 
 
 def test_missing_api_key_is_a_502(payload, settings):

@@ -12,9 +12,9 @@ from . import ProviderError
 URL = "https://api.open-meteo.com/v1/forecast"
 # Open-Meteo counts `showers` (convective rain) apart from `rain`; the truck sees both.
 HOURLY = ("wind_speed_10m", "wind_gusts_10m", "rain", "showers", "snowfall")
-SNAP_DEG = 0.05
 BATCH_SIZE = 100
 CACHE_SECONDS = 30 * 60
+HALF_HOUR = 30 * 60
 
 
 @dataclass(frozen=True)
@@ -28,43 +28,46 @@ class Forecast:
     def at(self, timestamp: float) -> Conditions:
         """Conditions at a moment, interpolated linearly between hourly values."""
 
-        def value(series: list[float]) -> float:
-            return interpolate(self.times, series, timestamp)
+        def value(series: list[float], at: float = timestamp) -> float:
+            return interpolate(self.times, series, at)
 
+        # Wind is a value at its timestamp, but rain and snow are totals for the hour
+        # before it, so they belong to the middle of that hour: 30 minutes earlier.
+        # Asking 30 minutes later is the same as moving every stamp back.
+        totals_at = timestamp + HALF_HOUR
         return Conditions(
             wind_mph=value(self.wind_mph),
             gust_mph=value(self.gust_mph),
-            rain_in_hr=value(self.rain_in_hr),
-            snow_in_hr=value(self.snow_in_hr),
+            rain_in_hr=value(self.rain_in_hr, totals_at),
+            snow_in_hr=value(self.snow_in_hr, totals_at),
         )
 
 
-def fetch_forecasts(locations: list[LatLon], start: datetime, end: datetime) -> list[Forecast]:
-    """Hourly forecasts from `start` to `end` (UTC, whole hours) for each location, in order.
+def fetch_forecasts(
+    locations: list[LatLon], start: datetime, end: datetime
+) -> dict[LatLon, Forecast]:
+    """Hourly forecasts from `start` to `end` (UTC, whole hours) for each location.
 
-    Locations snap to a 0.05 degree grid, finer than the forecast model itself, so
-    nearby checkpoints and repeat plans share one cached forecast.
+    Locations are corridor cell centres, which sit on a fixed grid, so repeat plans
+    share cached forecasts. Batches run one after another to stay gentle on the free
+    tier's rate limit, which counts every location.
     """
     hours = (start.strftime("%Y-%m-%dT%H:00"), end.strftime("%Y-%m-%dT%H:00"))
-    snapped = [_snap(p) for p in locations]
-    keys = {p: f"openmeteo:{p[0]:.2f},{p[1]:.2f}:{hours[0]}:{hours[1]}" for p in snapped}
+    # Three decimals hold every cell centre exactly (0.125 steps and coarser).
+    keys = {p: f"openmeteo:{p[0]:.3f},{p[1]:.3f}:{hours[0]}:{hours[1]}" for p in locations}
     found = cache.get_many(keys.values())
     missing = [p for p, key in keys.items() if key not in found]
     for chunk in batched(missing, BATCH_SIZE):
         fresh = dict(zip((keys[p] for p in chunk), _request(chunk, hours), strict=True))
         cache.set_many(fresh, CACHE_SECONDS)
         found.update(fresh)
-    return [found[keys[p]] for p in snapped]
-
-
-def _snap(point: LatLon) -> LatLon:
-    return (round(point[0] / SNAP_DEG) * SNAP_DEG, round(point[1] / SNAP_DEG) * SNAP_DEG)
+    return {p: found[key] for p, key in keys.items()}
 
 
 def _request(locations: tuple[LatLon, ...], hours: tuple[str, str]) -> list[Forecast]:
     params = {
-        "latitude": ",".join(f"{lat:.2f}" for lat, _ in locations),
-        "longitude": ",".join(f"{lon:.2f}" for _, lon in locations),
+        "latitude": ",".join(f"{lat:.3f}" for lat, _ in locations),
+        "longitude": ",".join(f"{lon:.3f}" for _, lon in locations),
         "hourly": ",".join(HOURLY),
         "wind_speed_unit": "mph",
         "precipitation_unit": "inch",
@@ -78,14 +81,16 @@ def _request(locations: tuple[LatLon, ...], hours: tuple[str, str]) -> list[Fore
     except httpx.HTTPError as error:
         raise ProviderError("The weather service did not respond.") from error
     if response.status_code != 200:
-        reason = response.json().get("reason") if _is_json(response) else None
-        raise ProviderError(f"The weather service failed: {reason or response.status_code}")
-    body = response.json()
-    # One location comes back as an object, several as a list in request order.
-    items = body if isinstance(body, list) else [body]
-    if len(items) != len(locations):
-        raise ProviderError("The weather service returned the wrong number of locations.")
-    return [_parse(item["hourly"]) for item in items]
+        raise ProviderError(f"The weather service failed: {_reason(response)}")
+    try:
+        body = response.json()
+        # One location comes back as an object, several as a list in request order.
+        items = body if isinstance(body, list) else [body]
+        if len(items) != len(locations):
+            raise ProviderError("The weather service returned the wrong number of locations.")
+        return [_parse(item["hourly"]) for item in items]
+    except (KeyError, TypeError, ValueError) as error:
+        raise ProviderError("The weather service sent a reply we could not read.") from error
 
 
 def _parse(hourly: dict) -> Forecast:
@@ -102,5 +107,8 @@ def _parse(hourly: dict) -> Forecast:
     )
 
 
-def _is_json(response: httpx.Response) -> bool:
-    return response.headers.get("content-type", "").startswith("application/json")
+def _reason(response: httpx.Response) -> str:
+    try:
+        return response.json().get("reason") or f"HTTP {response.status_code}"
+    except (AttributeError, ValueError):
+        return f"HTTP {response.status_code}"
