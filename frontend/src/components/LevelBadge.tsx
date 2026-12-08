@@ -1,0 +1,34 @@
+import Box from '@mui/material/Box';
+
+import { LEVEL_COLORS, levelName } from '../risk';
+import type { Level } from '../types';
+
+export function LevelDot({ level, size = 10 }: { level: Level; size?: number }) {
+  return (
+    <Box
+      component="span"
+      aria-hidden
+      sx={{
+        width: size,
+        height: size,
+        borderRadius: '50%',
+        flexShrink: 0,
+        bgcolor: LEVEL_COLORS[level],
+        boxShadow: 'inset 0 0 0 1px rgba(0,0,0,0.15)',
+      }}
+    />
+  );
+}
+
+/** Color plus the level's name, so the color is never the only cue. */
+export function LevelBadge({ level }: { level: Level }) {
+  return (
+    <Box
+      component="span"
+      sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75, fontWeight: 600 }}
+    >
+      <LevelDot level={level} />
+      {levelName(level)}
+    </Box>
+  );
+}
