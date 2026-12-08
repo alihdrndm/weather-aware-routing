@@ -3,8 +3,9 @@ import pytest
 from routing.risk import (
     Conditions,
     Level,
-    assess,
+    level,
     rain_level,
+    reason,
     snow_level,
     wind_level,
     wind_level_for_load,
@@ -90,6 +91,10 @@ def conditions(wind=0.0, rain=0.0, snow=0.0):
     return Conditions(wind_mph=wind, gust_mph=wind + 10, rain_in_hr=rain, snow_in_hr=snow)
 
 
+def assess(conditions, load_lb):
+    return level(conditions, load_lb), reason(conditions, load_lb)
+
+
 def test_calm_conditions_are_low():
     assert assess(conditions(wind=18.2), 36_000) == (L, "Wind 18 mph, no precipitation")
 
@@ -109,10 +114,17 @@ def test_reason_names_the_load_when_it_raises_the_level():
 
 
 def test_reason_never_shows_a_value_from_a_higher_band():
-    assert assess(conditions(wind=44.99), 1).reason == "Wind 44 mph"
-    assert assess(conditions(rain=0.2499), 1).reason == "Rain 0.24 in/hr"
-    assert assess(conditions(rain=0.29), 1).reason == "Rain 0.29 in/hr"
+    assert reason(conditions(wind=44.99), 1) == "Wind 44 mph"
+    assert reason(conditions(rain=0.2499), 1) == "Rain 0.24 in/hr"
+    assert reason(conditions(rain=0.29), 1) == "Rain 0.29 in/hr"
+
+
+def test_reason_never_shows_a_value_from_a_lower_band():
+    # Severe includes 1.00 in/hr rain and 3.0 in/hr snow, so a cut to 1.00 would read Severe.
+    assert assess(conditions(rain=1.004), 1) == (N, "Rain 1.01 in/hr")
+    assert assess(conditions(snow=3.004), 1) == (N, "Snow 3.01 in/hr")
+    assert assess(conditions(rain=1.0), 1) == (S, "Rain 1.00 in/hr")
 
 
 def test_light_precipitation_is_listed_when_low():
-    assert assess(conditions(wind=10, rain=0.02), 1).reason == "Wind 10 mph, rain 0.02 in/hr"
+    assert reason(conditions(wind=10, rain=0.02), 1) == "Wind 10 mph, rain 0.02 in/hr"
