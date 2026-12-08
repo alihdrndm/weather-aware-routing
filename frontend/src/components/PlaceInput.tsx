@@ -50,15 +50,19 @@ type Props = {
 
 export function PlaceInput({ label, value, onChange }: Props) {
   const [input, setInput] = useState('');
-  const query = useDebounced(input.trim(), 300);
-  const searching = query.length >= 3 && query !== value?.label;
+  const typed = input.trim();
+  const query = useDebounced(typed, 300);
+  // The user has typed something other than the chosen place's name.
+  const editing = typed !== (value?.label ?? '');
 
-  const { data: options = [], isFetching } = useQuery({
+  const { data, isFetching } = useQuery({
     queryKey: ['places', query],
     queryFn: ({ signal }) => searchPlaces(query, signal),
-    enabled: searching,
+    enabled: query.length >= 3 && query !== value?.label,
     staleTime: Infinity,
   });
+  // Only results for exactly what is typed, so Enter never picks a stale or the old place.
+  const results = editing && query === typed ? (data ?? []) : [];
 
   return (
     <Autocomplete
@@ -66,13 +70,14 @@ export function PlaceInput({ label, value, onChange }: Props) {
       onChange={(_, place) => onChange(place)}
       inputValue={input}
       onInputChange={(_, text) => setInput(text)}
-      options={value && !options.includes(value) ? [value, ...options] : options}
+      // The chosen place stays in the options so MUI can match the value, but is hidden while editing.
+      options={value ? [...results, value] : results}
+      filterOptions={(all) => (editing ? all.filter((place) => place !== value) : all)}
       getOptionLabel={(place) => place.label}
       isOptionEqualToValue={(a, b) => a.label === b.label && a.lat === b.lat && a.lon === b.lon}
       getOptionKey={(place) => `${place.label}|${place.lat}|${place.lon}`}
-      filterOptions={(all) => all}
-      loading={searching && isFetching}
-      noOptionsText={input.trim().length < 3 ? 'Type at least 3 letters' : 'No places found'}
+      loading={editing && typed.length >= 3 && (query !== typed || isFetching)}
+      noOptionsText={typed.length < 3 ? 'Type at least 3 letters' : 'No places found'}
       autoHighlight
       renderInput={(params) => <TextField {...params} label={label} required />}
     />

@@ -2,8 +2,6 @@ import type { PlanRequest, PlanResponse } from './types';
 
 const BASE_URL = import.meta.env.VITE_API_URL ?? '';
 
-export const usesFixture = import.meta.env.VITE_USE_FIXTURE === 'true';
-
 /** The API's error shape, as a thrown value. */
 export class ApiError extends Error {
   readonly status: number;
@@ -32,21 +30,22 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
   throw new ApiError(res.status, body.detail ?? res.statusText, body.errors);
 }
 
-async function planFromFixture(): Promise<PlanResponse> {
-  const { default: plan } = await import('./fixtures/sample-plan.json');
-  await new Promise((resolve) => setTimeout(resolve, 600));
-  return plan as unknown as PlanResponse;
-}
-
 export const api = {
   health: () => call<{ status: 'ok' }>('/api/health'),
-  plan: (request: PlanRequest) =>
-    usesFixture
-      ? planFromFixture()
-      : call<PlanResponse>('/api/plan', { method: 'POST', body: JSON.stringify(request) }),
+  /** Gives up after `timeoutMs`, so a hung upstream cannot leave the button spinning forever. */
+  plan: (request: PlanRequest, timeoutMs: number) =>
+    call<PlanResponse>('/api/plan', {
+      method: 'POST',
+      body: JSON.stringify(request),
+      signal: AbortSignal.timeout(timeoutMs),
+    }),
 };
 
 export function describeError(error: unknown): string {
+  // By name: the DOMException class differs between realms (test runners, iframes).
+  if (error instanceof Error && error.name === 'TimeoutError') {
+    return 'The server took too long. Try again; the first plan after a while can take up to a minute while the server wakes.';
+  }
   if (error instanceof ApiError) {
     if (error.status >= 500 && !error.message) return 'The server failed. Try again in a minute.';
     return error.message || 'Something went wrong on the server.';

@@ -4,50 +4,80 @@ import CardActionArea from '@mui/material/CardActionArea';
 import Chip from '@mui/material/Chip';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
-import { Fragment } from 'react';
+import { Fragment, useId, useRef } from 'react';
+import type { KeyboardEvent } from 'react';
 
 import { addHours, formatClock, formatDuration, formatMiles } from '../format';
-import { LEVEL_NAMES } from '../risk';
+import { LEVELS, LEVEL_NAMES } from '../risk';
 import type { PlanResponse } from '../types';
 import { LevelDot } from './LevelBadge';
 import { RiskBar } from './RiskBar';
+
+const ARROW_STEP: Record<string, number> = {
+  ArrowDown: 1,
+  ArrowRight: 1,
+  ArrowUp: -1,
+  ArrowLeft: -1,
+};
 
 type Props = {
   plan: PlanResponse;
   selectedId: string;
   onSelect: (id: string) => void;
+  /** Id of the heading that names the group. */
+  labelledBy: string;
 };
 
-export function RouteCards({ plan, selectedId, onSelect }: Props) {
+/** One radio group: exactly one route is always selected, and arrow keys move the selection. */
+export function RouteCards({ plan, selectedId, onSelect, labelledBy }: Props) {
+  const baseId = useId();
+  const group = useRef<HTMLDivElement>(null);
+
+  const onKeyDown = (event: KeyboardEvent, index: number) => {
+    const step = ARROW_STEP[event.key];
+    if (!step) return;
+    event.preventDefault();
+    const next = (index + step + plan.routes.length) % plan.routes.length;
+    const route = plan.routes[next];
+    if (!route) return;
+    onSelect(route.id);
+    group.current?.querySelectorAll<HTMLElement>('[role="radio"]')[next]?.focus();
+  };
+
   return (
-    <Stack spacing={1.5} component="ul" sx={{ listStyle: 'none', m: 0, p: 0 }}>
-      {plan.routes.map((route) => {
+    <Stack spacing={1.5} ref={group} role="radiogroup" aria-labelledby={labelledBy}>
+      {plan.routes.map((route, index) => {
+        const id = `${baseId}-${route.id}`;
         const recommended = route.id === plan.recommended_id;
         const selected = route.id === selectedId;
         const arrival = addHours(plan.departure_at, route.duration_s / 3600);
-        const notable = route.miles_by_level
-          .map((miles, level) => ({ miles, level: level as 0 | 1 | 2 | 3 | 4 }))
-          .filter(({ miles, level }) => level > 0 && miles > 0)
+        const notable = LEVELS.filter((level) => level > 0 && route.miles_by_level[level] > 0)
+          .map((level) => ({ level, miles: route.miles_by_level[level] }))
           .reverse();
 
         return (
           <Card
             key={route.id}
-            component="li"
             variant="outlined"
             sx={{
               borderColor: selected ? 'primary.main' : 'divider',
               boxShadow: selected ? (t) => `inset 0 0 0 1px ${t.palette.primary.main}` : 'none',
               transition: 'border-color 120ms, box-shadow 120ms',
+              '@media (prefers-reduced-motion: reduce)': { transition: 'none' },
             }}
           >
             <CardActionArea
+              role="radio"
+              aria-checked={selected}
+              aria-labelledby={`${id}-title`}
+              aria-describedby={`${id}-tags ${id}-details`}
+              tabIndex={selected ? 0 : -1}
               onClick={() => onSelect(route.id)}
-              aria-pressed={selected}
+              onKeyDown={(event) => onKeyDown(event, index)}
               sx={{ p: 2, '&:hover .MuiCardActionArea-focusHighlight': { opacity: 0.03 } }}
             >
               <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 0.5 }}>
-                <Typography variant="subtitle1" component="h3">
+                <Typography variant="subtitle1" component="h3" id={`${id}-title`}>
                   {route.label}
                   {route.via.length > 0 && ' · via '}
                   {route.via.map((road, i) => (
@@ -60,57 +90,67 @@ export function RouteCards({ plan, selectedId, onSelect }: Props) {
                     </Fragment>
                   ))}
                 </Typography>
-                {recommended && <Chip label="Recommended" color="primary" size="small" />}
-                {route.not_advised && (
-                  <Chip label="Not advised" color="error" variant="outlined" size="small" />
-                )}
+                <Stack direction="row" spacing={1} id={`${id}-tags`}>
+                  {recommended && <Chip label="Recommended" color="primary" size="small" />}
+                  {route.not_advised && (
+                    <Chip label="Not advised" color="error" variant="outlined" size="small" />
+                  )}
+                </Stack>
               </Stack>
 
-              <Typography variant="body2" color="text.secondary">
-                {formatMiles(route.distance_mi)} · {formatDuration(route.duration_s)} · arrives{' '}
-                {formatClock(arrival)}
-              </Typography>
-
-              {recommended && (
-                <Typography variant="body2" sx={{ mt: 1, fontWeight: 500 }}>
-                  {plan.recommendation_reason}
+              <Box id={`${id}-details`}>
+                <Typography variant="body2" color="text.secondary">
+                  {formatMiles(route.distance_mi)} · {formatDuration(route.duration_s)} · arrives{' '}
+                  {formatClock(arrival)}
                 </Typography>
-              )}
-              {route.not_advised && (
-                <Typography variant="body2" color="error.main" sx={{ mt: 1, fontWeight: 500 }}>
-                  {formatMiles(route.miles_by_level[4])} in No Travel conditions
-                </Typography>
-              )}
 
-              <Box sx={{ mt: 1.5 }}>
-                <RiskBar milesByLevel={route.miles_by_level} />
-              </Box>
-
-              <Stack
-                direction="row"
-                sx={{ mt: 1, columnGap: 1.5, rowGap: 0.5, flexWrap: 'wrap', alignItems: 'center' }}
-              >
-                <Typography variant="caption" color="text.secondary">
-                  Avg risk {route.avg_level.toFixed(2)}
-                </Typography>
-                {notable.length === 0 ? (
-                  <Typography variant="caption" color="text.secondary">
-                    Low risk the whole way
+                {recommended && (
+                  <Typography variant="body2" sx={{ mt: 1, fontWeight: 500 }}>
+                    {plan.recommendation_reason}
                   </Typography>
-                ) : (
-                  notable.map(({ miles, level }) => (
-                    <Typography
-                      key={level}
-                      variant="caption"
-                      color="text.secondary"
-                      sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5 }}
-                    >
-                      <LevelDot level={level} size={8} />
-                      {formatMiles(miles)} {LEVEL_NAMES[level]}
-                    </Typography>
-                  ))
                 )}
-              </Stack>
+                {route.not_advised && (
+                  <Typography variant="body2" color="error.main" sx={{ mt: 1, fontWeight: 500 }}>
+                    {formatMiles(route.miles_by_level[4])} in No Travel conditions
+                  </Typography>
+                )}
+
+                <Box sx={{ mt: 1.5 }}>
+                  <RiskBar milesByLevel={route.miles_by_level} />
+                </Box>
+
+                <Stack
+                  direction="row"
+                  sx={{
+                    mt: 1,
+                    columnGap: 1.5,
+                    rowGap: 0.5,
+                    flexWrap: 'wrap',
+                    alignItems: 'center',
+                  }}
+                >
+                  <Typography variant="caption" color="text.secondary">
+                    Avg risk {route.avg_level.toFixed(2)}
+                  </Typography>
+                  {notable.length === 0 ? (
+                    <Typography variant="caption" color="text.secondary">
+                      Low risk the whole way
+                    </Typography>
+                  ) : (
+                    notable.map(({ miles, level }) => (
+                      <Typography
+                        key={level}
+                        variant="caption"
+                        color="text.secondary"
+                        sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5 }}
+                      >
+                        <LevelDot level={level} size={8} />
+                        {formatMiles(miles)} {LEVEL_NAMES[level]}
+                      </Typography>
+                    ))
+                  )}
+                </Stack>
+              </Box>
             </CardActionArea>
           </Card>
         );

@@ -1,63 +1,65 @@
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
+import Button from '@mui/material/Button';
 import Divider from '@mui/material/Divider';
 import LinearProgress from '@mui/material/LinearProgress';
+import Paper from '@mui/material/Paper';
 import Skeleton from '@mui/material/Skeleton';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
-import dayjs from 'dayjs';
-import { Suspense, lazy, useCallback, useState } from 'react';
+import { Suspense, lazy, useId, useState } from 'react';
+import type { ReactNode } from 'react';
 
-import { describeError, usesFixture } from './api';
+import { describeError } from './api';
+import { ChunkBoundary } from './components/ChunkBoundary';
 import { RouteCards } from './components/RouteCards';
 import { RouteDetail } from './components/RouteDetail';
-import { TripForm, toRequest } from './components/TripForm';
-import type { TripDraft } from './components/TripForm';
-import { nextFullHour } from './format';
-import { usePlan, useServerAwake } from './hooks/usePlan';
-import type { PlanRequest } from './types';
+import { TripForm } from './components/TripForm';
+import { usePlanner, useServerAwake } from './hooks/usePlanner';
+import { exampleDraft, newDraft, toRequest } from './trip';
 
 const MapPane = lazy(() => import('./components/MapPane'));
 
 const PANEL_WIDTH = 432;
 
-function exampleDraft(): TripDraft {
-  return {
-    origin: { lat: 41.8781, lon: -87.6298, label: 'Chicago, Illinois' },
-    destination: { lat: 39.7392, lon: -104.9903, label: 'Denver, Colorado' },
-    departure: dayjs(nextFullHour()),
-    load: '36000',
-    interval: 25,
-  };
+const visuallyHidden = {
+  position: 'absolute',
+  width: '1px',
+  height: '1px',
+  overflow: 'hidden',
+  clipPath: 'inset(50%)',
+  whiteSpace: 'nowrap',
+} as const;
+
+function SectionHeading({ id, children }: { id: string; children: ReactNode }) {
+  return (
+    <Typography id={id} variant="overline" component="h2" color="text.secondary">
+      {children}
+    </Typography>
+  );
 }
 
 export default function App() {
-  const [draft, setDraft] = useState<TripDraft>(() => ({
-    origin: null,
-    destination: null,
-    departure: dayjs(nextFullHour()),
-    load: '',
-    interval: 25,
-  }));
-  const [selectedId, setSelectedId] = useState<string>();
+  const [draft, setDraft] = useState(() => newDraft());
   const server = useServerAwake();
-  const plan = usePlan();
-  const { mutate } = plan;
+  const { shown, select, submit, pending, error } = usePlanner(server.isSuccess);
+  const routesId = useId();
+  const detailId = useId();
 
-  const submit = useCallback(
-    (request: PlanRequest) =>
-      mutate(request, { onSuccess: (result) => setSelectedId(result.recommended_id) }),
-    [mutate],
-  );
-
-  const tryExample = useCallback(() => {
+  const tryExample = () => {
     const example = exampleDraft();
     setDraft(example);
     const request = toRequest(example);
     if (request) submit(request);
-  }, [submit]);
+  };
 
-  const selected = plan.data?.routes.find((r) => r.id === selectedId);
+  const selected = shown?.plan.routes.find((r) => r.id === shown.selectedId);
+  const recommended = shown?.plan.routes.find((r) => r.id === shown.plan.recommended_id);
+  const status = pending
+    ? 'Planning routes…'
+    : shown
+      ? `${shown.plan.routes.length} routes ready, ${recommended?.label} recommended`
+      : '';
 
   return (
     <Box
@@ -87,62 +89,53 @@ export default function App() {
             </Typography>
           </header>
 
-          {!usesFixture && server.isPending && (
+          {server.isPending && (
             <Alert severity="info">
               Waking up the server. After a quiet spell this takes up to a minute.
             </Alert>
           )}
-          {!usesFixture && server.isError && (
+          {server.isError && (
             <Alert severity="warning">The server is not answering. Planning may fail.</Alert>
           )}
 
-          <TripForm draft={draft} onChange={setDraft} onSubmit={submit} pending={plan.isPending} />
+          <TripForm draft={draft} onChange={setDraft} onSubmit={submit} pending={pending} />
 
-          {plan.isError && <Alert severity="error">{describeError(plan.error)}</Alert>}
+          <Box role="status" sx={visuallyHidden}>
+            {status}
+          </Box>
 
-          {plan.isPending && (
-            <Stack spacing={1.5} aria-label="Loading routes">
-              {[0, 1, 2].map((i) => (
-                <Skeleton key={i} variant="rounded" height={132} />
-              ))}
-            </Stack>
-          )}
+          {error && <Alert severity="error">{describeError(error)}</Alert>}
 
-          {plan.data && !plan.isPending && (
+          {shown ? (
             <>
-              <section aria-labelledby="routes-heading">
-                <Typography
-                  id="routes-heading"
-                  variant="overline"
-                  component="h2"
-                  color="text.secondary"
-                >
-                  Routes, safest first
-                </Typography>
+              <section aria-labelledby={routesId} aria-busy={pending}>
+                <SectionHeading id={routesId}>Routes, safest first</SectionHeading>
                 <Box sx={{ mt: 1 }}>
                   <RouteCards
-                    plan={plan.data}
-                    selectedId={selectedId ?? ''}
-                    onSelect={setSelectedId}
+                    plan={shown.plan}
+                    selectedId={shown.selectedId}
+                    onSelect={select}
+                    labelledBy={routesId}
                   />
                 </Box>
               </section>
 
               {selected && (
-                <section aria-labelledby="detail-heading">
-                  <Typography
-                    id="detail-heading"
-                    variant="overline"
-                    component="h2"
-                    color="text.secondary"
-                  >
-                    {selected.label} checkpoints
-                  </Typography>
+                <section aria-labelledby={detailId}>
+                  <SectionHeading id={detailId}>{selected.label} checkpoints</SectionHeading>
                   <Divider sx={{ mt: 1 }} />
                   <RouteDetail route={selected} />
                 </section>
               )}
             </>
+          ) : (
+            pending && (
+              <Stack spacing={1.5} aria-hidden>
+                {[0, 1, 2].map((i) => (
+                  <Skeleton key={i} variant="rounded" height={132} />
+                ))}
+              </Stack>
+            )
           )}
         </Stack>
       </Box>
@@ -150,26 +143,56 @@ export default function App() {
       <Box
         component="main"
         // On a phone the map comes first so a planned trip is visible without scrolling.
-        sx={{ position: 'relative', minHeight: 0, bgcolor: '#eceae4', order: { xs: -1, md: 0 } }}
+        sx={{
+          position: 'relative',
+          minHeight: 0,
+          bgcolor: 'background.default',
+          order: { xs: -1, md: 0 },
+        }}
       >
-        {plan.isPending && (
+        {pending && (
           <LinearProgress sx={{ position: 'absolute', top: 0, left: 0, right: 0, zIndex: 1 }} />
         )}
-        <Suspense
-          fallback={
-            <Skeleton
-              variant="rectangular"
-              sx={{ position: 'absolute', inset: 0, height: '100%' }}
-            />
-          }
-        >
-          <MapPane
-            plan={plan.data}
-            selectedId={selectedId}
-            onSelect={setSelectedId}
-            onTryExample={tryExample}
-          />
-        </Suspense>
+        <ChunkBoundary what="map">
+          <Suspense
+            fallback={
+              <Skeleton
+                variant="rectangular"
+                sx={{ position: 'absolute', inset: 0, height: '100%' }}
+              />
+            }
+          >
+            <MapPane shown={shown} onSelect={select} />
+          </Suspense>
+        </ChunkBoundary>
+
+        {!shown && (
+          <Paper
+            variant="outlined"
+            sx={{
+              position: 'absolute',
+              left: 0,
+              right: 0,
+              top: { md: 0 },
+              bottom: { xs: 0, md: 'auto' },
+              m: 2,
+              mb: { xs: 5, md: 2 },
+              maxWidth: 360,
+              p: 2.5,
+            }}
+          >
+            <Typography variant="subtitle1" component="h2">
+              Plan a weather-aware route
+            </Typography>
+            <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, mb: 2 }}>
+              Enter a trip to see three routes, the risk at every checkpoint when the truck gets
+              there, and a 48-hour forecast along the way.
+            </Typography>
+            <Button variant="outlined" onClick={tryExample} disabled={pending}>
+              Try Chicago to Denver
+            </Button>
+          </Paper>
+        )}
       </Box>
     </Box>
   );
