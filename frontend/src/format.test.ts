@@ -1,6 +1,22 @@
 import { describe, expect, it } from 'vitest';
 
-import { addHours, formatDuration, formatMiles, nextFullHour } from './format';
+import {
+  addHours,
+  formatClock,
+  formatDuration,
+  formatMiles,
+  nextFullHour,
+  zoneName,
+} from './format';
+
+// vite.config.ts runs the tests with TZ=America/Chicago.
+describe('formatClock', () => {
+  it('shows the time in the viewer zone and names the zone', () => {
+    // \s: newer ICU puts a narrow no-break space before AM.
+    expect(formatClock('2026-12-09T14:00:00Z')).toMatch(/^Wed, 8:00\sAM CST$/);
+    expect(zoneName(new Date('2026-07-01T12:00:00Z'))).toBe('CDT');
+  });
+});
 
 describe('formatDuration', () => {
   it.each([

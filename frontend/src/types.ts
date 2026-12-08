@@ -51,7 +51,7 @@ export type Corridor = {
   /** Cell centers. */
   cells: LonLat[];
   /** Flat, `cells.length * hours` long: cell `i` at hour `h` is `levels[i * hours + h]`. */
-  levels: number[];
+  levels: Level[];
 };
 
 export type PlanResponse = {

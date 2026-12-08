@@ -8,5 +8,7 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     setupFiles: './src/test-setup.ts',
+    // A fixed zone, so tests of the clock text do not depend on the machine.
+    env: { TZ: 'America/Chicago' },
   },
 });

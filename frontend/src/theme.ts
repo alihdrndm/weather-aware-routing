@@ -1,5 +1,7 @@
 import { createTheme } from '@mui/material/styles';
 
+export const REDUCED_MOTION = '(prefers-reduced-motion: reduce)';
+
 export const theme = createTheme({
   palette: {
     mode: 'light',
@@ -21,9 +23,12 @@ export const theme = createTheme({
     MuiButtonBase: {
       defaultProps: { disableRipple: true },
       styleOverrides: {
-        root: {
-          '&.Mui-focusVisible': { outline: '2px solid #1f4e8c', outlineOffset: 2 },
-        },
+        root: ({ theme }) => ({
+          '&.Mui-focusVisible': {
+            outline: `2px solid ${theme.palette.primary.main}`,
+            outlineOffset: 2,
+          },
+        }),
       },
     },
     MuiButton: {
@@ -32,6 +37,7 @@ export const theme = createTheme({
         root: {
           transition: 'background-color 120ms, transform 80ms',
           '&:active': { transform: 'translateY(1px)' },
+          [`@media ${REDUCED_MOTION}`]: { '&:active': { transform: 'none' } },
         },
       },
     },
@@ -42,8 +48,8 @@ export const theme = createTheme({
     },
     MuiTableCell: {
       styleOverrides: {
-        root: { borderColor: '#ecece7' },
-        head: { fontWeight: 600, color: '#5a6270' },
+        root: ({ theme }) => ({ borderColor: theme.palette.divider }),
+        head: ({ theme }) => ({ fontWeight: 600, color: theme.palette.text.secondary }),
       },
     },
   },

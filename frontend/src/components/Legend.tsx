@@ -1,8 +1,7 @@
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 
-import { LEVEL_NAMES } from '../risk';
-import type { Level } from '../types';
+import { LEVELS, LEVEL_NAMES } from '../risk';
 import { LevelDot } from './LevelBadge';
 
 export function Legend() {
@@ -13,15 +12,15 @@ export function Legend() {
       aria-label="Risk levels"
       sx={{ listStyle: 'none', m: 0, p: 0, columnGap: 2, rowGap: 0.5, flexWrap: 'wrap' }}
     >
-      {LEVEL_NAMES.map((name, level) => (
+      {LEVELS.map((level) => (
         <Typography
-          key={name}
+          key={level}
           component="li"
           variant="caption"
           sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75 }}
         >
-          <LevelDot level={level as Level} />
-          {name}
+          <LevelDot level={level} />
+          {LEVEL_NAMES[level]}
         </Typography>
       ))}
     </Stack>

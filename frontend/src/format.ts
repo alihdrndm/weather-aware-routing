@@ -1,19 +1,19 @@
+// Every time on screen is in the viewer's own zone and says which zone that is.
 const clock = new Intl.DateTimeFormat(undefined, {
-  weekday: 'short',
-  hour: 'numeric',
-  minute: '2-digit',
-});
-
-const clockWithZone = new Intl.DateTimeFormat(undefined, {
   weekday: 'short',
   hour: 'numeric',
   minute: '2-digit',
   timeZoneName: 'short',
 });
 
-/** "Wed 2:00 PM" in the viewer's time zone. */
-export function formatClock(date: Date | string, withZone = false): string {
-  return (withZone ? clockWithZone : clock).format(new Date(date));
+/** "Wed 2:00 PM CST" in the viewer's time zone. */
+export function formatClock(date: Date | string): string {
+  return clock.format(new Date(date));
+}
+
+/** The viewer's zone as the clock shows it, e.g. "CST". */
+export function zoneName(date = new Date()): string {
+  return clock.formatToParts(date).find((part) => part.type === 'timeZoneName')?.value ?? '';
 }
 
 /** "16 h 42 min" */

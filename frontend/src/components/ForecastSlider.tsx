@@ -2,45 +2,26 @@ import IconButton from '@mui/material/IconButton';
 import Slider from '@mui/material/Slider';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useId, useState } from 'react';
 
 import { addHours, formatClock } from '../format';
 
-const MAX_HOUR = 48;
 const PLAY_STEP_MS = 350;
-const MARKS = Array.from({ length: MAX_HOUR / 6 + 1 }, (_, i) => ({
-  value: i * 6,
-  label: i % 2 === 0 ? `${i * 6}h` : undefined,
-}));
 
 type Props = {
   departureAt: string;
-  /** Called at most once per animation frame with the latest hour. */
+  /** The last forecast hour, `corridor.hours - 1`. */
+  max: number;
+  hour: number;
   onHourChange: (hour: number) => void;
 };
 
-/** Owns the hour so the thumb follows every input; the map hears about it once a frame. */
-export function ForecastSlider({ departureAt, onHourChange }: Props) {
-  const [hour, setHour] = useState(0);
+export function ForecastSlider({ departureAt, max, hour, onHourChange }: Props) {
+  const labelId = useId();
   const [playing, setPlaying] = useState(false);
-  const frame = useRef(0);
-  const latest = useRef(hour);
+  const isPlaying = playing && hour < max;
 
-  const changeHour = (value: number) => {
-    setHour(value);
-    latest.current = value;
-    if (frame.current) return;
-    frame.current = requestAnimationFrame(() => {
-      frame.current = 0;
-      onHourChange(latest.current);
-    });
-  };
-
-  useEffect(() => () => cancelAnimationFrame(frame.current), []);
-
-  const isPlaying = playing && hour < MAX_HOUR;
-
-  const step = useEffectEvent(() => changeHour(hour + 1));
+  const step = useEffectEvent(() => onHourChange(hour + 1));
 
   useEffect(() => {
     if (!isPlaying) return;
@@ -49,11 +30,15 @@ export function ForecastSlider({ departureAt, onHourChange }: Props) {
   }, [isPlaying, hour]);
 
   const togglePlay = () => {
-    if (!isPlaying && hour >= MAX_HOUR) changeHour(0);
+    if (!isPlaying && hour >= max) onHourChange(0);
     setPlaying(!isPlaying);
   };
 
-  const time = (h: number) => formatClock(addHours(departureAt, h), true);
+  const time = (h: number) => formatClock(addHours(departureAt, h));
+  const marks = Array.from({ length: Math.floor(max / 6) + 1 }, (_, i) => ({
+    value: i * 6,
+    label: i % 2 === 0 ? `${i * 6}h` : undefined,
+  }));
 
   return (
     <Stack direction="row" spacing={2} sx={{ alignItems: 'center' }}>
@@ -75,7 +60,7 @@ export function ForecastSlider({ departureAt, onHourChange }: Props) {
           <Typography
             variant="overline"
             color="text.secondary"
-            id="forecast-label"
+            id={labelId}
             sx={{ display: { xs: 'none', sm: 'block' } }}
           >
             Forecast
@@ -92,19 +77,22 @@ export function ForecastSlider({ departureAt, onHourChange }: Props) {
           </Typography>
         </Stack>
         <Slider
-          aria-labelledby="forecast-label"
+          aria-labelledby={labelId}
           value={hour}
           min={0}
-          max={MAX_HOUR}
+          max={max}
           step={1}
-          marks={MARKS}
+          marks={marks}
           onChange={(_, value) => {
             setPlaying(false);
-            changeHour(value);
+            onHourChange(value);
           }}
           getAriaValueText={(h) => `${time(h)}, ${h} hours after departure`}
           size="small"
-          sx={{ mt: -0.5, '& .MuiSlider-markLabel': { fontSize: 11, color: 'text.secondary' } }}
+          sx={{
+            mt: -0.5,
+            '& .MuiSlider-markLabel': { typography: 'caption', color: 'text.secondary' },
+          }}
         />
       </Stack>
     </Stack>
