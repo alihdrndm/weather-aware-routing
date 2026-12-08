@@ -4,59 +4,50 @@ import TextField from '@mui/material/TextField';
 import ToggleButton from '@mui/material/ToggleButton';
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
 import Typography from '@mui/material/Typography';
-import { DateTimePicker } from '@mui/x-date-pickers/DateTimePicker';
-import dayjs from 'dayjs';
-import type { Dayjs } from 'dayjs';
+import { Suspense, lazy, useEffect, useId, useState } from 'react';
 import type { FormEvent } from 'react';
 
-import type { Interval, Place, PlanRequest } from '../types';
+import { zoneName } from '../format';
+import { INTERVALS, departureError, loadError, toRequest } from '../trip';
+import type { TripDraft } from '../trip';
+import type { Interval, PlanRequest } from '../types';
+import type { DepartureFieldProps } from './DepartureField';
+import { ChunkBoundary } from './ChunkBoundary';
 import { PlaceInput } from './PlaceInput';
 
-export type TripDraft = {
-  origin: Place | null;
-  destination: Place | null;
-  departure: Dayjs | null;
-  load: string;
-  interval: Interval;
-};
+// The date picker is about a quarter of the app's code; first paint does not wait for it.
+const DepartureField = lazy(() => import('./DepartureField'));
 
-const INTERVALS: Interval[] = [10, 25, 50];
-// Cargo only: with a ~35,000 lb empty truck this keeps gross at the 80,000 lb Interstate limit.
-const MAX_LOAD_LB = 45_000;
-// The API's limit: the trip and the 48-hour corridor must fit in the forecast.
-const MAX_DAYS_AHEAD = 7;
-
-function loadError(load: string): string | null {
-  const lb = Number(load);
-  if (load === '' || !Number.isInteger(lb) || lb < 1 || lb > MAX_LOAD_LB) {
-    return `Whole pounds, 1 to ${MAX_LOAD_LB.toLocaleString()} (80,000 lb gross limit)`;
+function whenIdle(run: () => void): () => void {
+  if ('requestIdleCallback' in window) {
+    const id = requestIdleCallback(run, { timeout: 2_000 });
+    return () => cancelIdleCallback(id);
   }
-  return null;
+  // shortcut: Safari has no requestIdleCallback; a short timeout stands in for it.
+  const id = setTimeout(run, 200);
+  return () => clearTimeout(id);
 }
 
-function departureError(departure: Dayjs | null): string | null {
-  if (!departure?.isValid()) return 'Pick a date and time';
-  // Matches the API, which allows five minutes of clock skew.
-  if (departure.isBefore(dayjs().subtract(5, 'minute'))) return 'Departure is in the past';
-  if (departure.isAfter(dayjs().add(MAX_DAYS_AHEAD, 'day'))) {
-    return `Departure must be within ${MAX_DAYS_AHEAD} days`;
-  }
-  return null;
-}
-
-/** The request for a valid draft, or null while something is missing or wrong. */
-export function toRequest(draft: TripDraft): PlanRequest | null {
-  const { origin, destination, departure } = draft;
-  if (!origin || !destination || !departure || loadError(draft.load) || departureError(departure)) {
-    return null;
-  }
-  return {
-    origin,
-    destination,
-    departure_at: departure.toISOString(),
-    load_lb: Number(draft.load),
-    interval_mi: draft.interval,
-  };
+/** Same label, size and text as the picker, so swapping it in does not move anything. */
+function DepartureFallback({
+  value,
+  error,
+  helperText,
+  onFocus,
+}: DepartureFieldProps & { onFocus: () => void }) {
+  return (
+    <TextField
+      label="Departure"
+      value={value?.format('MM/DD/YYYY hh:mm A') ?? ''}
+      error={error}
+      helperText={helperText}
+      required
+      // The picker's field ignores the theme's small TextField default.
+      size="medium"
+      onFocus={onFocus}
+      slotProps={{ htmlInput: { readOnly: true } }}
+    />
+  );
 }
 
 type Props = {
@@ -67,17 +58,29 @@ type Props = {
 };
 
 export function TripForm({ draft, onChange, onSubmit, pending }: Props) {
+  const intervalLabelId = useId();
+  const [pickerWanted, setPickerWanted] = useState(false);
+  useEffect(() => whenIdle(() => setPickerWanted(true)), []);
+
   const set = <K extends keyof TripDraft>(key: K, value: TripDraft[K]) =>
     onChange({ ...draft, [key]: value });
 
   const request = toRequest(draft);
   const loadMessage = draft.load === '' ? null : loadError(draft.load);
   const departureMessage = departureError(draft.departure);
+  const departure: DepartureFieldProps = {
+    value: draft.departure,
+    onChange: (value) => set('departure', value),
+    error: Boolean(departureMessage),
+    helperText: departureMessage ?? `Your time zone, ${zoneName(draft.departure?.toDate())}`,
+  };
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (request) onSubmit(request);
   };
+
+  const fallback = <DepartureFallback {...departure} onFocus={() => setPickerWanted(true)} />;
 
   return (
     <Stack component="form" onSubmit={submit} spacing={2} noValidate>
@@ -87,30 +90,25 @@ export function TripForm({ draft, onChange, onSubmit, pending }: Props) {
         value={draft.destination}
         onChange={(p) => set('destination', p)}
       />
-      <DateTimePicker
-        label="Departure"
-        value={draft.departure}
-        onChange={(value) => set('departure', value)}
-        disablePast
-        maxDateTime={dayjs().add(MAX_DAYS_AHEAD, 'day')}
-        slotProps={{
-          textField: {
-            error: Boolean(departureMessage),
-            helperText: departureMessage,
-            required: true,
-          },
-        }}
-      />
+      {pickerWanted ? (
+        <ChunkBoundary what="date picker">
+          <Suspense fallback={fallback}>
+            <DepartureField {...departure} />
+          </Suspense>
+        </ChunkBoundary>
+      ) : (
+        fallback
+      )}
       <TextField
         label="Load"
-        type="number"
+        // A text field, so the mouse wheel cannot change it; loadError checks the number.
         value={draft.load}
         onChange={(e) => set('load', e.target.value)}
         error={Boolean(loadMessage)}
         helperText={loadMessage}
         required
         slotProps={{
-          htmlInput: { min: 1, max: MAX_LOAD_LB, step: 500, inputMode: 'numeric' },
+          htmlInput: { inputMode: 'numeric' },
           input: {
             endAdornment: (
               <Typography variant="body2" color="text.secondary" sx={{ pl: 0.5 }}>
@@ -121,11 +119,11 @@ export function TripForm({ draft, onChange, onSubmit, pending }: Props) {
         }}
       />
       <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
-        <Typography id="interval-label" variant="body2" color="text.secondary" sx={{ flex: 1 }}>
+        <Typography id={intervalLabelId} variant="body2" color="text.secondary" sx={{ flex: 1 }}>
           Checkpoint every
         </Typography>
         <ToggleButtonGroup
-          aria-labelledby="interval-label"
+          aria-labelledby={intervalLabelId}
           exclusive
           size="small"
           value={draft.interval}
