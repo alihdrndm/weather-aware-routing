@@ -89,6 +89,9 @@ export default function App() {
             </Typography>
           </header>
 
+          <TripForm draft={draft} onChange={setDraft} onSubmit={submit} pending={pending} />
+
+          {/* Below the form, so the fields do not jump when the server wakes and this goes away. */}
           {server.isPending && (
             <Alert severity="info">
               Waking up the server. After a quiet spell this takes up to a minute.
@@ -97,8 +100,6 @@ export default function App() {
           {server.isError && (
             <Alert severity="warning">The server is not answering. Planning may fail.</Alert>
           )}
-
-          <TripForm draft={draft} onChange={setDraft} onSubmit={submit} pending={pending} />
 
           <Box role="status" sx={visuallyHidden}>
             {status}

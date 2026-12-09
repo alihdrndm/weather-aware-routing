@@ -29,16 +29,7 @@ describe('PlaceInput', () => {
   beforeEach(() => {
     vi.stubGlobal(
       'fetch',
-      vi.fn(async () =>
-        Response.json({
-          features: [
-            {
-              geometry: { coordinates: [dallas.lon, dallas.lat] },
-              properties: { name: 'Dallas', state: 'Texas', countrycode: 'US' },
-            },
-          ],
-        }),
-      ),
+      vi.fn(async () => Response.json([dallas])),
     );
   });
   afterEach(() => vi.unstubAllGlobals());
@@ -61,5 +52,21 @@ describe('PlaceInput', () => {
 
     expect(input).toHaveValue('Dallas');
     expect(onChange).not.toHaveBeenCalledWith(chicago);
+  });
+
+  it('says so when place search keeps failing, instead of loading forever', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        Response.json({ detail: 'The place search did not respond.' }, { status: 502 }),
+      ),
+    );
+    const { input } = renderInput();
+    await typeOver(input, 'Dallas');
+
+    // One retry after about a second, then the message.
+    expect(
+      await screen.findByText(/Place search is not answering/, {}, { timeout: 4000 }),
+    ).toBeInTheDocument();
   });
 });

@@ -1,4 +1,4 @@
-import type { PlanRequest, PlanResponse } from './types';
+import type { Place, PlanRequest, PlanResponse } from './types';
 
 const BASE_URL = import.meta.env.VITE_API_URL ?? '';
 
@@ -32,6 +32,8 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
 
 export const api = {
   health: () => call<{ status: 'ok' }>('/api/health'),
+  places: (query: string, signal: AbortSignal) =>
+    call<Place[]>(`/api/places?q=${encodeURIComponent(query)}`, { signal }),
   /** Gives up after `timeoutMs`, so a hung upstream cannot leave the button spinning forever. */
   plan: (request: PlanRequest, timeoutMs: number) =>
     call<PlanResponse>('/api/plan', {
