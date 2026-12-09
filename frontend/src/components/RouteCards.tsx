@@ -9,6 +9,7 @@ import type { KeyboardEvent } from 'react';
 
 import { addHours, formatClock, formatDuration, formatMiles } from '../format';
 import { LEVELS, LEVEL_NAMES } from '../risk';
+import { REDUCED_MOTION } from '../theme';
 import type { PlanResponse } from '../types';
 import { LevelDot } from './LevelBadge';
 import { RiskBar } from './RiskBar';
@@ -63,7 +64,7 @@ export function RouteCards({ plan, selectedId, onSelect, labelledBy }: Props) {
               borderColor: selected ? 'primary.main' : 'divider',
               boxShadow: selected ? (t) => `inset 0 0 0 1px ${t.palette.primary.main}` : 'none',
               transition: 'border-color 120ms, box-shadow 120ms',
-              '@media (prefers-reduced-motion: reduce)': { transition: 'none' },
+              [`@media ${REDUCED_MOTION}`]: { transition: 'none' },
             }}
           >
             <CardActionArea

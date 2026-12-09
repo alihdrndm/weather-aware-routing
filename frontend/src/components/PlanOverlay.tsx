@@ -24,7 +24,8 @@ import { Legend } from './Legend';
 export type UnderLabels = { beforeId?: string };
 
 const SELECTED_RGB = hexRgb(theme.palette.primary.main);
-const MUTED_RGBA: [number, number, number, number] = [120, 128, 140, 150];
+const MUTED_RGBA: [number, number, number, number] = [...hexRgb(theme.palette.text.secondary), 150];
+const OUTLINE_RGBA: [number, number, number, number] = [...hexRgb(theme.palette.text.primary), 200];
 const CELL_ALPHA = 115;
 // Low's legend green is too pale to show at a faint alpha; this deeper green at ~16% blends to
 // about the legend's pale green on the basemap, so the corridor stays visible on calm days.
@@ -101,7 +102,7 @@ export function PlanOverlay({ plan, selectedId, onSelect, under, reducedMotion }
         data: selected?.checkpoints ?? [],
         getPosition: (cp) => [cp.lon, cp.lat],
         getFillColor: (cp) => levelRgba(cp.level, 255),
-        getLineColor: [27, 31, 36, 200],
+        getLineColor: OUTLINE_RGBA,
         getRadius: 5.5,
         radiusUnits: 'pixels',
         stroked: true,

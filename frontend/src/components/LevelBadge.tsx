@@ -1,4 +1,5 @@
 import Box from '@mui/material/Box';
+import { alpha } from '@mui/material/styles';
 
 import { LEVEL_COLORS, LEVEL_NAMES } from '../risk';
 import type { Level } from '../types';
@@ -14,7 +15,7 @@ export function LevelDot({ level, size = 10 }: { level: Level; size?: number }) 
         borderRadius: '50%',
         flexShrink: 0,
         bgcolor: LEVEL_COLORS[level],
-        boxShadow: 'inset 0 0 0 1px rgba(0,0,0,0.15)',
+        boxShadow: (t) => `inset 0 0 0 1px ${alpha(t.palette.text.primary, 0.15)}`,
       }}
     />
   );
