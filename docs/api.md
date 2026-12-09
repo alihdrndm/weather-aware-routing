@@ -77,4 +77,4 @@ Response `200`:
 - `routes` are sorted by `rank` (1 = recommended).
 - `corridor.cells` holds cell centers `[lon, lat]`. `corridor.levels` is flat with length `cells.length * hours`, and the level of cell `i` at hour `h` (from departure) is `levels[i * hours + h]`.
 
-Errors are `4xx`/`502` with `{"detail": "human readable message"}` (`400` for validation, with field errors under `errors`, and `502` when an upstream provider fails).
+Errors are `4xx`/`502` with `{"detail": "human readable message"}` (`400` for validation, with field errors under `errors`, `429` after 20 plans in a minute from one visitor, and `502` when an upstream provider fails).

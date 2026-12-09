@@ -47,6 +47,7 @@ export function describeError(error: unknown): string {
     return 'The server took too long. Try again; the first plan after a while can take up to a minute while the server wakes.';
   }
   if (error instanceof ApiError) {
+    if (error.status === 429) return 'Too many plans in a minute. Wait a moment and try again.';
     if (error.status >= 500 && !error.message) return 'The server failed. Try again in a minute.';
     return error.message || 'Something went wrong on the server.';
   }

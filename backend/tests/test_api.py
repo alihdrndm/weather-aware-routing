@@ -11,6 +11,7 @@ from rest_framework.test import APIClient
 
 from routing.corridor import cell_of
 from routing.geo import cumulative_mi
+from routing.views import PlanThrottle
 
 FIXTURES = Path(__file__).parent / "fixtures"
 TOMTOM_URL = "https://api.tomtom.com/routing/1/calculateRoute/"
@@ -355,3 +356,15 @@ def test_invalid_requests_are_400(payload, change, field):
     assert response.status_code == 400
     assert response.json()["detail"] == "Check the trip details."
     assert field in response.json()["errors"]
+
+
+def test_plans_are_limited_per_visitor(monkeypatch):
+    monkeypatch.setattr(PlanThrottle, "rate", "2/min")
+    client = APIClient()
+    visitor = {"HTTP_TRUE_CLIENT_IP": "203.0.113.7"}
+
+    codes = [client.post("/api/plan", {}, format="json", **visitor).status_code for _ in range(3)]
+    other = client.post("/api/plan", {}, format="json", HTTP_TRUE_CLIENT_IP="198.51.100.2")
+
+    assert codes == [400, 400, 429]
+    assert other.status_code == 400
