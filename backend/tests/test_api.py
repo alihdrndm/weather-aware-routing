@@ -11,10 +11,11 @@ from rest_framework.test import APIClient
 
 from routing.corridor import cell_of
 from routing.geo import cumulative_mi
-from routing.views import PlanThrottle
+from routing.views import PlacesThrottle, PlanThrottle
 
 FIXTURES = Path(__file__).parent / "fixtures"
 TOMTOM_URL = "https://api.tomtom.com/routing/1/calculateRoute/"
+SEARCH_URL = "https://api.tomtom.com/search/2/search/"
 OPENMETEO_URL = "https://api.open-meteo.com/v1/forecast"
 
 
@@ -134,8 +135,14 @@ def test_checkpoints_span_the_route_with_guidance_etas(payload, departure):
     first, last = checkpoints[0], checkpoints[-1]
     assert (first["mile"], first["lat"], first["lon"]) == (0, 41.0, -88.0)
     assert (last["lat"], last["lon"]) == (41.0, -87.0)
-    assert [c["mile"] for c in checkpoints[1:-1]] == [10.0, 20.0, 30.0, 40.0, 50.0]
-    assert sum(straight["miles_by_level"]) == pytest.approx(length, abs=0.5)
+    # Checkpoints sit every 10 polyline miles but report road miles, so the
+    # last one and the risk bar both match the distance on the route card.
+    road = straight["distance_mi"] / length
+    assert [c["mile"] for c in checkpoints[1:-1]] == [
+        pytest.approx(m * road, abs=0.1) for m in (10, 20, 30, 40, 50)
+    ]
+    assert last["mile"] == pytest.approx(straight["distance_mi"], abs=0.1)
+    assert sum(straight["miles_by_level"]) == pytest.approx(straight["distance_mi"], abs=0.5)
 
     def minutes_after_departure(checkpoint):
         eta = datetime.fromisoformat(checkpoint["eta"])
@@ -368,3 +375,69 @@ def test_plans_are_limited_per_visitor(monkeypatch):
 
     assert codes == [400, 400, 429]
     assert other.status_code == 400
+
+
+def search(query, **headers):
+    return APIClient().get("/api/places", {"q": query}, **headers)
+
+
+@respx.mock
+def test_places_come_from_tomtom_search_with_one_entry_per_label():
+    tomtom = respx.get(url__startswith=SEARCH_URL).respond(json=fixture("tomtom_search.json"))
+
+    response = search("dallas")
+
+    assert response.status_code == 200
+    assert response.json() == [
+        {"label": "Dallas, TX", "lat": 32.77822, "lon": -96.79512},
+        {"label": "Dallas, GA", "lat": 33.92371, "lon": -84.84077},
+        {"label": "Dallas Road, Victoria BC, Canada", "lat": 48.40776, "lon": -123.36472},
+    ]
+    sent = tomtom.calls.last.request.url
+    assert sent.path.endswith("/dallas.json")
+    assert sent.params["key"] == "test-key"
+    assert sent.params["typeahead"] == "true"
+
+
+@respx.mock
+def test_repeat_place_searches_come_from_the_cache():
+    tomtom = respx.get(url__startswith=SEARCH_URL).respond(json=fixture("tomtom_search.json"))
+
+    search("New York")
+    response = search("new york")
+
+    assert response.status_code == 200
+    assert tomtom.call_count == 1
+    assert tomtom.calls.last.request.url.raw_path.startswith(b"/search/2/search/New%20York.json")
+
+
+@pytest.mark.parametrize("query", ["", "  da ", "x" * 101])
+def test_place_search_needs_3_to_100_characters(query):
+    response = search(query)
+
+    assert response.status_code == 400
+    assert response.json() == {"detail": "Type 3 to 100 characters."}
+
+
+@respx.mock
+def test_place_search_failure_is_a_502():
+    respx.get(url__startswith=SEARCH_URL).mock(side_effect=httpx.ConnectTimeout("slow"))
+
+    response = search("dallas")
+
+    assert response.status_code == 502
+    assert response.json() == {"detail": "The place search did not respond."}
+
+
+@respx.mock
+def test_place_searches_have_their_own_limit(monkeypatch):
+    monkeypatch.setattr(PlacesThrottle, "rate", "2/min")
+    monkeypatch.setattr(PlanThrottle, "rate", "2/min")
+    respx.get(url__startswith=SEARCH_URL).respond(json=fixture("tomtom_search.json"))
+    visitor = {"HTTP_TRUE_CLIENT_IP": "203.0.113.7"}
+
+    codes = [search(f"dallas {i}", **visitor).status_code for i in range(3)]
+    plan = APIClient().post("/api/plan", {}, format="json", **visitor)
+
+    assert codes == [200, 200, 429]
+    assert plan.status_code == 400

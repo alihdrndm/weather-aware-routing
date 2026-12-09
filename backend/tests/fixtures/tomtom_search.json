@@ -1,0 +1,54 @@
+{
+  "summary": { "query": "dallas", "queryType": "NON_NEAR", "numResults": 4 },
+  "results": [
+    {
+      "type": "Geography",
+      "entityType": "Municipality",
+      "address": {
+        "municipality": "Dallas",
+        "countrySubdivision": "TX",
+        "countrySubdivisionName": "Texas",
+        "countryCode": "US",
+        "country": "United States",
+        "freeformAddress": "Dallas, TX"
+      },
+      "position": { "lat": 32.77822, "lon": -96.79512 }
+    },
+    {
+      "type": "Geography",
+      "entityType": "Municipality",
+      "address": {
+        "municipality": "Dallas",
+        "countrySubdivision": "TX",
+        "countryCode": "US",
+        "country": "United States",
+        "freeformAddress": "Dallas, TX"
+      },
+      "position": { "lat": 32.7801, "lon": -96.8005 }
+    },
+    {
+      "type": "Geography",
+      "entityType": "Municipality",
+      "address": {
+        "municipality": "Dallas",
+        "countrySubdivision": "GA",
+        "countryCode": "US",
+        "country": "United States",
+        "freeformAddress": "Dallas, GA"
+      },
+      "position": { "lat": 33.92371, "lon": -84.84077 }
+    },
+    {
+      "type": "Street",
+      "address": {
+        "streetName": "Dallas Road",
+        "municipality": "Victoria",
+        "countrySubdivision": "BC",
+        "countryCode": "CA",
+        "country": "Canada",
+        "freeformAddress": "Dallas Road, Victoria BC"
+      },
+      "position": { "lat": 48.40776, "lon": -123.36472 }
+    }
+  ]
+}

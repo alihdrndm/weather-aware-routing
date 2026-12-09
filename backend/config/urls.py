@@ -5,4 +5,5 @@ from routing import views
 urlpatterns = [
     path("api/health", views.health),
     path("api/plan", views.plan),
+    path("api/places", views.places),
 ]

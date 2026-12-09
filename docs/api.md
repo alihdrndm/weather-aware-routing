@@ -6,6 +6,16 @@ Base URL: `VITE_API_URL` on the frontend (for example `http://localhost:8000`).
 
 `200 {"status": "ok"}`. The frontend calls it on page load to wake the server.
 
+## `GET /api/places?q=dallas`
+
+Places in the US, Canada and Mexico matching what the user has typed, best first, for the origin and destination fields. `q` is 3 to 100 characters. Backed by TomTom Search and cached for a day.
+
+```json
+[{ "label": "Dallas, TX", "lat": 32.77822, "lon": -96.79512 }]
+```
+
+`429` after 60 searches in a minute from one visitor; this limit is separate from the plan limit.
+
 ## `POST /api/plan`
 
 Request:

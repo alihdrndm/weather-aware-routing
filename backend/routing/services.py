@@ -2,6 +2,7 @@ import logging
 import string
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from urllib.parse import quote
 
 from django.core.cache import cache
 
@@ -19,6 +20,7 @@ logger = logging.getLogger(__name__)
 CORRIDOR_HOURS = 49
 HOUR = timedelta(hours=1)
 PLAN_CACHE_SECONDS = 10 * 60
+PLACES_CACHE_SECONDS = 24 * 60 * 60
 METRES_PER_MILE = 1609.344
 KG_PER_LB = 0.45359237
 # TomTom checks road weight limits against the whole vehicle, not the cargo. A sleeper
@@ -56,6 +58,16 @@ def plan_trip(
     )
     return cache.get_or_set(
         key, lambda: _plan(origin, destination, departure, load_lb, interval_mi), PLAN_CACHE_SECONDS
+    )
+
+
+def find_places(query: str) -> list[dict]:
+    # Places do not move; caching saves TomTom calls as several visitors type the same city.
+    return cache.get_or_set(
+        # Quoted: Django warns about cache keys with spaces.
+        f"places:{quote(query.casefold())}",
+        lambda: tomtom.search_places(query),
+        PLACES_CACHE_SECONDS,
     )
 
 
@@ -130,15 +142,17 @@ def _score(
     # Both ends can snap to the same road point, leaving a zero-length route.
     length_mi = samples[-1][0] or 1.0
     offsets, seconds = zip(*route.progress, strict=True)
+    # Polyline miles run a little off TomTom's road distance, so place each
+    # checkpoint by its share of the route and report road miles, which then
+    # add up to the distance on the route card.
+    road_miles = [mile / length_mi * route.distance_m / METRES_PER_MILE for mile, _ in samples]
     checkpoints = []
-    for mile, point in samples:
-        # Our miles come from the polyline and TomTom's offsets from its own
-        # measure, so match them by share of the route rather than by distance.
-        eta = start + geo.interpolate(offsets, seconds, mile / length_mi * route.distance_m)
+    for road_mile, (_, point) in zip(road_miles, samples, strict=True):
+        eta = start + geo.interpolate(offsets, seconds, road_mile * METRES_PER_MILE)
         conditions = weather[point].at(eta)
         checkpoints.append(
             Checkpoint(
-                mile,
+                road_mile,
                 point,
                 eta,
                 conditions,
@@ -148,7 +162,7 @@ def _score(
         )
     summary = summarize(
         [c.level for c in checkpoints],
-        geo.segment_mi([mile for mile, _ in samples]),
+        geo.segment_mi(road_miles),
         route.duration_s,
     )
     return ScoredRoute(route, checkpoints, summary)

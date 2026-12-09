@@ -7,7 +7,7 @@ from rest_framework.throttling import AnonRateThrottle
 
 from .providers import ProviderError
 from .serializers import PlanRequestSerializer
-from .services import plan_trip
+from .services import find_places, plan_trip
 
 logger = logging.getLogger(__name__)
 
@@ -20,6 +20,12 @@ class PlanThrottle(AnonRateThrottle):
         # Render sits behind Cloudflare, which sets the real visitor IP here; X-Forwarded-For
         # is only appended to, so a client could spoof it.
         return request.META.get("HTTP_TRUE_CLIENT_IP") or super().get_ident(request)
+
+
+class PlacesThrottle(PlanThrottle):
+    # Its own scope, so searching while typing does not use up the plan limit.
+    scope = "places"
+    rate = "60/min"
 
 
 @api_view(["GET"])
@@ -48,3 +54,16 @@ def plan(request: Request) -> Response:
         logger.warning("Plan failed upstream: %s", error)
         return Response({"detail": str(error)}, status=502)
     return Response(result)
+
+
+@api_view(["GET"])
+@throttle_classes([PlacesThrottle])
+def places(request: Request) -> Response:
+    query = request.query_params.get("q", "").strip()
+    if not 3 <= len(query) <= 100:
+        return Response({"detail": "Type 3 to 100 characters."}, status=400)
+    try:
+        return Response(find_places(query))
+    except ProviderError as error:
+        logger.warning("Place search failed upstream: %s", error)
+        return Response({"detail": str(error)}, status=502)
