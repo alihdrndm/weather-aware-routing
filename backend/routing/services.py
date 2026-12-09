@@ -183,7 +183,7 @@ def _route_json(index: int, scored: ScoredRoute, rank: int) -> dict:
         "via": route.via,
         "checkpoints": [_checkpoint_json(c) for c in scored.checkpoints],
         "miles_by_level": [round(miles, 1) for miles in summary.miles_by_level],
-        "avg_level": round(summary.avg_level, 2),
+        "avg_level": round(summary.avg_level, 1),
         "rank": rank,
         "not_advised": summary.not_advised,
     }

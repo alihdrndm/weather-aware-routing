@@ -63,7 +63,7 @@ Response `200`:
         }
       ],
       "miles_by_level": [812.0, 120.4, 71.0, 0.0, 0.0],
-      "avg_level": 0.26,
+      "avg_level": 0.3,
       "rank": 1,
       "not_advised": false
     }

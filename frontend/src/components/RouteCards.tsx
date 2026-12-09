@@ -131,7 +131,7 @@ export function RouteCards({ plan, selectedId, onSelect, labelledBy }: Props) {
                   }}
                 >
                   <Typography variant="caption" color="text.secondary">
-                    Avg risk {route.avg_level.toFixed(2)}
+                    Avg risk {route.avg_level.toFixed(1)}
                   </Typography>
                   {notable.length === 0 ? (
                     <Typography variant="caption" color="text.secondary">

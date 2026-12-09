@@ -48,7 +48,7 @@ def test_summarize_a_clear_route():
         (
             summary(low=90, moderate=10),
             summary(low=50, moderate=50),
-            "Lowest average risk (0.10 vs 0.50)",
+            "Lowest average risk (0.1 vs 0.5)",
         ),
         (
             summary(low=100, hours=9),
@@ -85,6 +85,15 @@ def test_sub_mile_differences_do_not_decide():
     b = summary(low=100, high=70.9, hours=9)
     assert rank([a, b]) == [1, 0]
     assert recommendation_reason(b, a) == "Shortest travel time (9h 00m vs 10h 00m)"
+
+
+def test_a_few_moderate_miles_do_not_outweigh_hours_of_driving():
+    # Seen live: 6 Moderate miles out of 1,164 made a route 2.5 hours slower win.
+    faster = summary(low=1158, moderate=6, hours=19)
+    slower = summary(low=1338, hours=21)
+
+    assert rank([slower, faster]) == [1, 0]
+    assert recommendation_reason(faster, slower) == "Shortest travel time (19h 00m vs 21h 00m)"
 
 
 def test_full_tie_keeps_routing_order():

@@ -30,10 +30,11 @@ def _hours(seconds: int) -> str:
 
 
 # Compared in order; the first criterion that differs decides. Miles compare as
-# whole miles and the average to two decimals, so noise below what the UI shows
-# never picks the winner. No Travel comes first because it is worse than Severe,
-# and any of it at all comes before its miles, so a sliver that rounds to 0 miles
-# still loses to a route that is not flagged "not advised".
+# whole miles and the average to one decimal, as the UI shows them, so noise never
+# picks the winner: a few Moderate miles must not outweigh hours of driving.
+# No Travel comes first because it is worse than Severe, and any of it at all
+# comes before its miles, so a sliver that rounds to 0 miles still loses to a
+# route that is not flagged "not advised".
 CRITERIA: tuple[tuple[str, Callable[[RiskSummary], float], Callable[[float], str]], ...] = (
     (
         "Avoids no-travel conditions",
@@ -43,7 +44,7 @@ CRITERIA: tuple[tuple[str, Callable[[RiskSummary], float], Callable[[float], str
     ("Fewest no-travel miles", lambda s: round(s.miles_by_level[Level.NO_TRAVEL]), str),
     ("Fewest severe miles", lambda s: round(s.miles_by_level[Level.SEVERE]), str),
     ("Fewest high-risk miles", lambda s: round(s.miles_by_level[Level.HIGH]), str),
-    ("Lowest average risk", lambda s: round(s.avg_level, 2), "{:.2f}".format),
+    ("Lowest average risk", lambda s: round(s.avg_level, 1), "{:.1f}".format),
     ("Shortest travel time", lambda s: s.duration_s, _hours),
 )
 
