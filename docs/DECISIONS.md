@@ -42,6 +42,8 @@ Why the app works the way it does, and what I chose not to do. The rules themsel
 
 **A classed grid, not a density heatmap.** Risk is a category. A density heatmap adds nearby points together, so two Moderate squares can look Severe, and the colours shift as you zoom. Each square gets one colour per hour.
 
+**A square and a dot can differ, on purpose.** The square shows the weather at the slider's hour, which starts at departure. The dot shows the weather when the truck reaches it, often hours later. Both read the same square of the same forecast, so moving the slider to the dot's ETA makes the colours match.
+
 **The slider never refetches.** The API sends all 49 hours for every square in one response. Moving the slider only recolours the deck.gl layer. In a Chrome trace while scrubbing, the median frame took 6.9 ms and no network requests went out.
 
 **High and worse pulse.** Low and Moderate stay still. High, Severe and No Travel checkpoints send out a ring every 1.6 s, and their squares fade in and out. Only deck.gl's `opacity` and `radiusScale` change per frame. Both are GPU uniforms, so no attribute is rebuilt, and the animation lives in its own small component so the slider does not re-render with it. With reduced motion on, the rings stand still.
