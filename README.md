@@ -56,6 +56,16 @@ The reasons behind each choice are in [the design decisions](docs/DECISIONS.md).
 - Live traffic. Plans are for a future departure, so TomTom plans without traffic.
 - More than three routes are never shown, and fewer than three can come back when the detours repeat an existing road.
 
+## What-if testing
+
+Real weather is usually calm, so High, Severe and No Travel are rare on a live plan. To see them, add weather in the browser:
+
+1. Open DevTools and go to the Console.
+2. Run `localStorage.setItem('wx-scenario', '{"wind_mph":25}')`.
+3. Plan a trip.
+
+The API adds 25 mph to every forecast hour, then runs the same risk rules and ranking as a real plan. A banner names the added weather, and High or worse checkpoints and squares pulse on the map. `rain_in_hr` and `snow_in_hr` work the same way. To go back to the real forecast, run `localStorage.removeItem('wx-scenario')`.
+
 ## Run it locally
 
 You need Python 3.12 with [uv](https://docs.astral.sh/uv/), Node with pnpm, and a free [TomTom key](https://developer.tomtom.com/) with the **Routing API** and **Search API** products turned on.

@@ -1,6 +1,18 @@
 import type { Place, PlanRequest, PlanResponse } from './types';
 
 const BASE_URL = import.meta.env.VITE_API_URL ?? '';
+export const SCENARIO_KEY = 'wx-scenario';
+
+/** A what-if set in DevTools: `localStorage.setItem('wx-scenario', '{"wind_mph":25}')`. */
+function storedScenario(): PlanRequest['scenario'] {
+  try {
+    const value: unknown = JSON.parse(localStorage.getItem(SCENARIO_KEY) ?? 'null');
+    // The API validates the fields; a bad value comes back as a 400 that names `scenario`.
+    return value && typeof value === 'object' ? (value as PlanRequest['scenario']) : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 /** The API's error shape, as a thrown value. */
 export class ApiError extends Error {
@@ -38,7 +50,7 @@ export const api = {
   plan: (request: PlanRequest, timeoutMs: number) =>
     call<PlanResponse>('/api/plan', {
       method: 'POST',
-      body: JSON.stringify(request),
+      body: JSON.stringify({ ...request, scenario: storedScenario() }),
       signal: AbortSignal.timeout(timeoutMs),
     }),
 };

@@ -2,6 +2,9 @@ import type { Level } from './types';
 
 export const LEVELS = [0, 1, 2, 3, 4] as const satisfies readonly Level[];
 
+/** High and worse pulse on the map and in the route cards. */
+export const ALERT_LEVEL = 2;
+
 export const LEVEL_NAMES = ['Low', 'Moderate', 'High', 'Severe', 'No Travel'] as const;
 
 /**

@@ -8,12 +8,16 @@ export type LonLat = [number, number];
 
 export type Place = { lat: number; lon: number; label: string };
 
+/** A what-if added to every forecast value; see "What-if testing" in the README. */
+export type Scenario = { wind_mph: number; rain_in_hr: number; snow_in_hr: number };
+
 export type PlanRequest = {
   origin: Place;
   destination: Place;
   departure_at: string;
   load_lb: number;
   interval_mi: Interval;
+  scenario?: Partial<Scenario>;
 };
 
 export type Checkpoint = {
@@ -60,4 +64,6 @@ export type PlanResponse = {
   recommended_id: string;
   recommendation_reason: string;
   corridor: Corridor;
+  /** The what-if this plan was made with, or null for the real forecast. */
+  scenario: Scenario | null;
 };

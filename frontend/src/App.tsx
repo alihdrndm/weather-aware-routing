@@ -17,6 +17,7 @@ import { RouteDetail } from './components/RouteDetail';
 import { TripForm } from './components/TripForm';
 import { usePlanner, useServerAwake } from './hooks/usePlanner';
 import { exampleDraft, newDraft, toRequest } from './trip';
+import type { Scenario } from './types';
 
 const MapPane = lazy(() => import('./components/MapPane'));
 
@@ -30,6 +31,17 @@ const visuallyHidden = {
   clipPath: 'inset(50%)',
   whiteSpace: 'nowrap',
 } as const;
+
+function describeScenario({ wind_mph, rain_in_hr, snow_in_hr }: Scenario): string {
+  return [
+    wind_mph > 0 && `${wind_mph} mph wind`,
+    rain_in_hr > 0 && `${rain_in_hr} in/hr rain`,
+    snow_in_hr > 0 && `${snow_in_hr} in/hr snow`,
+  ]
+    .filter(Boolean)
+    .map((part) => `+${part}`)
+    .join(', ');
+}
 
 function SectionHeading({ id, children }: { id: string; children: ReactNode }) {
   return (
@@ -107,12 +119,20 @@ export default function App() {
 
           {error && <Alert severity="error">{describeError(error)}</Alert>}
 
+          {shown?.plan.scenario && (
+            <Alert severity="warning">
+              What-if test: {describeScenario(shown.plan.scenario)} added to the real forecast.
+            </Alert>
+          )}
+
           {shown ? (
             <>
               <section aria-labelledby={routesId} aria-busy={pending}>
                 <SectionHeading id={routesId}>Routes, safest first</SectionHeading>
                 <Box sx={{ mt: 1 }}>
                   <RouteCards
+                    // A new plan remounts the cards, so they enter; a new selection does not.
+                    key={shown.key}
                     plan={shown.plan}
                     selectedId={shown.selectedId}
                     onSelect={select}

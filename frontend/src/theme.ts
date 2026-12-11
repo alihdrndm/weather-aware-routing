@@ -1,6 +1,11 @@
-import { createTheme } from '@mui/material/styles';
+import { createTheme, keyframes } from '@mui/material/styles';
 
 export const REDUCED_MOTION = '(prefers-reduced-motion: reduce)';
+export const EASE_OUT = 'cubic-bezier(0.23, 1, 0.32, 1)';
+/** One radar sweep: the alert rings and dots repeat at this period. */
+export const PULSE_MS = 1600;
+
+export const fadeIn = keyframes`from { opacity: 0; }`;
 
 export const theme = createTheme({
   palette: {

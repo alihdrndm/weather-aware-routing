@@ -34,6 +34,7 @@ Request:
 - `departure_at` is ISO 8601 with a timezone, no earlier than 5 minutes ago and no more than 7 days ahead (the forecast reaches 16 days, and the trip plus the 48-hour corridor must fit)
 - `load_lb` is the cargo weight, an integer from 1 to 45000 (with a 35,000 lb empty truck that is the 80,000 lb federal gross limit; routing is asked for the gross weight)
 - `interval_mi` is one of 10, 25, 50
+- `scenario` is optional: `{ "wind_mph": 25, "rain_in_hr": 0, "snow_in_hr": 0 }`, each field defaulting to 0. The values are added to every forecast hour before scoring: wind 0 to 60 mph (also added to gusts), rain 0 to 2 in/hr, snow 0 to 4 in/hr. The response repeats it as `scenario`, or `null` for the real forecast.
 
 Response `200`:
 

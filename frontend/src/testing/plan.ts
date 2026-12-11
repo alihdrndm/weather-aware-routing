@@ -42,4 +42,5 @@ export const plan: PlanResponse = {
   recommended_id: 'r3',
   recommendation_reason: 'Fewest severe-risk miles (0 vs 100 on Route A)',
   corridor: { cell_deg: 0.25, hours: 49, cells: [], levels: [] },
+  scenario: null,
 };

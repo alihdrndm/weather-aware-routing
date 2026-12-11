@@ -4,15 +4,18 @@ import CardActionArea from '@mui/material/CardActionArea';
 import Chip from '@mui/material/Chip';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
+import { keyframes } from '@mui/material/styles';
 import { Fragment, useId, useRef } from 'react';
 import type { KeyboardEvent } from 'react';
 
 import { addHours, formatClock, formatDuration, formatMiles } from '../format';
-import { LEVELS, LEVEL_NAMES } from '../risk';
-import { REDUCED_MOTION } from '../theme';
+import { ALERT_LEVEL, LEVELS, LEVEL_NAMES } from '../risk';
+import { EASE_OUT, REDUCED_MOTION, fadeIn } from '../theme';
 import type { PlanResponse } from '../types';
 import { LevelDot } from './LevelBadge';
 import { RiskBar } from './RiskBar';
+
+const cardEnter = keyframes`from { opacity: 0; transform: translateY(6px); }`;
 
 const ARROW_STEP: Record<string, number> = {
   ArrowDown: 1,
@@ -63,8 +66,15 @@ export function RouteCards({ plan, selectedId, onSelect, labelledBy }: Props) {
             sx={{
               borderColor: selected ? 'primary.main' : 'divider',
               boxShadow: selected ? (t) => `inset 0 0 0 1px ${t.palette.primary.main}` : 'none',
-              transition: 'border-color 120ms, box-shadow 120ms',
-              [`@media ${REDUCED_MOTION}`]: { transition: 'none' },
+              transition: `border-color 120ms, box-shadow 120ms, transform 160ms ${EASE_OUT}`,
+              // `backwards`, not `both`: a held end frame would override the press scale.
+              animation: `${cardEnter} 220ms ${EASE_OUT} ${index * 50}ms backwards`,
+              '&:active': { transform: 'scale(0.985)' },
+              [`@media ${REDUCED_MOTION}`]: {
+                transition: 'none',
+                animationName: `${fadeIn}`,
+                '&:active': { transform: 'none' },
+              },
             }}
           >
             <CardActionArea
@@ -145,7 +155,7 @@ export function RouteCards({ plan, selectedId, onSelect, labelledBy }: Props) {
                         color="text.secondary"
                         sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5 }}
                       >
-                        <LevelDot level={level} size={8} />
+                        <LevelDot level={level} size={8} pulse={level >= ALERT_LEVEL} />
                         {formatMiles(miles)} {LEVEL_NAMES[level]}
                       </Typography>
                     ))
