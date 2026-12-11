@@ -1,6 +1,6 @@
 import logging
 import string
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime, timedelta
 from urllib.parse import quote
 
@@ -48,16 +48,46 @@ class ScoredRoute:
     summary: RiskSummary
 
 
+@dataclass(frozen=True)
+class Scenario:
+    """A what-if added to every forecast value, so the rules can be shown on a calm day."""
+
+    wind_mph: float = 0
+    rain_in_hr: float = 0
+    snow_in_hr: float = 0
+
+    def apply(self, forecast: Forecast) -> Forecast:
+        def add(series: list[float], extra: float) -> list[float]:
+            return [value + extra for value in series]
+
+        return replace(
+            forecast,
+            wind_mph=add(forecast.wind_mph, self.wind_mph),
+            gust_mph=add(forecast.gust_mph, self.wind_mph),
+            rain_in_hr=add(forecast.rain_in_hr, self.rain_in_hr),
+            snow_in_hr=add(forecast.snow_in_hr, self.snow_in_hr),
+        )
+
+
 def plan_trip(
-    origin: LatLon, destination: LatLon, departure: datetime, load_lb: int, interval_mi: int
+    origin: LatLon,
+    destination: LatLon,
+    departure: datetime,
+    load_lb: int,
+    interval_mi: int,
+    scenario: dict | None = None,
 ) -> dict:
     departure = departure.astimezone(UTC)
+    what_if = Scenario(**scenario) if scenario and any(scenario.values()) else None
+    extra = f":{what_if.wind_mph},{what_if.rain_in_hr},{what_if.snow_in_hr}" if what_if else ""
     key = (
         f"plan:{origin[0]},{origin[1]}:{destination[0]},{destination[1]}"
-        f":{departure.isoformat()}:{load_lb}:{interval_mi}"
+        f":{departure.isoformat()}:{load_lb}:{interval_mi}{extra}"
     )
     return cache.get_or_set(
-        key, lambda: _plan(origin, destination, departure, load_lb, interval_mi), PLAN_CACHE_SECONDS
+        key,
+        lambda: _plan(origin, destination, departure, load_lb, interval_mi, what_if),
+        PLAN_CACHE_SECONDS,
     )
 
 
@@ -72,7 +102,12 @@ def find_places(query: str) -> list[dict]:
 
 
 def _plan(
-    origin: LatLon, destination: LatLon, departure: datetime, load_lb: int, interval_mi: int
+    origin: LatLon,
+    destination: LatLon,
+    departure: datetime,
+    load_lb: int,
+    interval_mi: int,
+    scenario: Scenario | None,
 ) -> dict:
     routes = _routes(origin, destination, departure, load_lb)
     samples = [geo.sample(route.points, interval_mi) for route in routes]
@@ -85,6 +120,9 @@ def _plan(
     slowest = timedelta(seconds=max(route.duration_s for route in routes))
     last = departure + max(timedelta(hours=CORRIDOR_HOURS), slowest)
     weather = openmeteo.fetch_forecasts(cells, _floor_hour(departure), _floor_hour(last) + HOUR)
+    if scenario:
+        # After the forecast cache, so a what-if never leaks into a real plan.
+        weather = {cell: scenario.apply(forecast) for cell, forecast in weather.items()}
     checkpoint_weather = {p: weather[corridor.cell_of(p, cell_deg)] for p in checkpoints}
     start = departure.timestamp()
     scored = [
@@ -109,6 +147,7 @@ def _plan(
                 for hour in range(CORRIDOR_HOURS)
             ],
         },
+        "scenario": asdict(scenario) if scenario else None,
     }
 
 

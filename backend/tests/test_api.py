@@ -216,6 +216,41 @@ def test_repeat_plans_come_from_the_cache(payload):
     assert weather.call_count == 1
 
 
+def calm(request):
+    return openmeteo_reply(request, wind_at=lambda lat, lon: None)
+
+
+@respx.mock
+def test_a_what_if_scenario_runs_the_real_rules_on_boosted_weather(payload):
+    respx.get(url__startswith=TOMTOM_URL).respond(json=fixture("tomtom_routes.json"))
+    weather = respx.get(OPENMETEO_URL).mock(side_effect=calm)
+
+    real = post(payload).json()
+    what_if = post(payload | {"scenario": {"wind_mph": 30}}).json()
+
+    # The fixture's calm 6-9 mph wind becomes 36-39 mph: High, everywhere.
+    assert {c["level"] for r in real["routes"] for c in r["checkpoints"]} == {0}
+    assert {c["level"] for r in what_if["routes"] for c in r["checkpoints"]} == {2}
+    assert all(c["reason"].startswith("Wind 3") for c in what_if["routes"][0]["checkpoints"])
+    assert set(what_if["corridor"]["levels"]) == {2}
+    assert real["scenario"] is None
+    assert what_if["scenario"] == {"wind_mph": 30.0, "rain_in_hr": 0.0, "snow_in_hr": 0.0}
+    # The what-if is applied after the forecast cache, so both plans share one fetch.
+    assert weather.call_count == 1
+
+
+@respx.mock
+def test_a_zero_scenario_is_the_real_plan(payload):
+    tomtom = respx.get(url__startswith=TOMTOM_URL).respond(json=fixture("tomtom_routes.json"))
+    respx.get(OPENMETEO_URL).mock(side_effect=calm)
+
+    real = post(payload).json()
+    zero = post(payload | {"scenario": {"wind_mph": 0}}).json()
+
+    assert zero == real
+    assert tomtom.call_count == 1
+
+
 @respx.mock
 def test_the_same_departure_in_another_timezone_is_the_same_plan(payload, departure):
     tomtom = respx.get(url__startswith=TOMTOM_URL).respond(json=fixture("tomtom_routes.json"))
@@ -355,6 +390,8 @@ def test_missing_api_key_is_a_502(payload, settings):
         ({"departure_at": "2020-01-01T00:00:00Z"}, "departure_at"),
         ({"departure_at": "2999-01-01T00:00:00Z"}, "departure_at"),
         ({"destination": {"lat": 41.0, "lon": -88.0}}, "non_field_errors"),
+        ({"scenario": {"wind_mph": 61}}, "scenario"),
+        ({"scenario": {"rain_in_hr": -1}}, "scenario"),
     ],
 )
 def test_invalid_requests_are_400(payload, change, field):

@@ -49,6 +49,7 @@ def plan(request: Request) -> Response:
             departure=data["departure_at"],
             load_lb=data["load_lb"],
             interval_mi=data["interval_mi"],
+            scenario=data.get("scenario"),
         )
     except ProviderError as error:
         logger.warning("Plan failed upstream: %s", error)
